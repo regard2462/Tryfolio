@@ -1,0 +1,5 @@
+Ticker,Holding name,Sector,Region,Market value,% of market value,Shares
+AAPL,Apple Inc.,Technology,North America,"1,200,000.00",4.80,5000
+NVDA,NVIDIA Corp.,Technology,North America,"900,000.00",3.60,7000
+2330,Taiwan Semiconductor Manufacturing,Technology,Emerging Markets,"500,000.00",2.00,9000
+SAP,SAP SE,Technology,Europe,"300,000.00",1.20,1100

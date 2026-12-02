@@ -1,0 +1,165 @@
+{
+ "products": [
+  {
+   "productId": "LU1681043599",
+   "characteristics": {
+    "REPLICATION_METHODOLOGY": "Indirect (Unfunded swap)"
+   },
+   "composition": {
+    "totalNumberOfInstruments": 15,
+    "compositionData": [
+     {
+      "compositionCharacteristics": {
+       "date": "2026-11-25",
+       "name": "ASML HOLDING NV",
+       "weight": 0.08424706345933425,
+       "type": "EQUITY_ORDINARY",
+       "isin": "NL0010273215"
+      },
+      "weight": 0.08424706345933425
+     },
+     {
+      "compositionCharacteristics": {
+       "date": "2026-11-25",
+       "name": "AIRBUS SE PARIS",
+       "weight": 0.0836631003530594,
+       "type": "EQUITY_ORDINARY",
+       "isin": "NL0000235190"
+      },
+      "weight": 0.0836631003530594
+     },
+     {
+      "compositionCharacteristics": {
+       "date": "2026-11-25",
+       "name": "SIEMENS ENERGY AG",
+       "weight": 0.06269378320389048,
+       "type": "EQUITY_ORDINARY",
+       "isin": "DE000ENER6Y0"
+      },
+      "weight": 0.06269378320389048
+     },
+     {
+      "compositionCharacteristics": {
+       "date": "2026-11-25",
+       "name": "ALLIANZ SE-REG",
+       "weight": 0.05389302428505281,
+       "type": "EQUITY_ORDINARY",
+       "isin": "DE0008404005"
+      },
+      "weight": 0.05389302428505281
+     },
+     {
+      "compositionCharacteristics": {
+       "date": "2026-11-25",
+       "name": "BAYER AG-REG",
+       "weight": 0.04364664475418722,
+       "type": "EQUITY_ORDINARY",
+       "isin": "DE000BAY0017"
+      },
+      "weight": 0.04364664475418722
+     },
+     {
+      "compositionCharacteristics": {
+       "date": "2026-11-25",
+       "name": "SAP SE / XETRA",
+       "weight": 0.04134465050348735,
+       "type": "EQUITY_ORDINARY",
+       "isin": "DE0007164600"
+      },
+      "weight": 0.04134465050348735
+     },
+     {
+      "compositionCharacteristics": {
+       "date": "2026-11-25",
+       "name": "INFINEON TECHNOLOGIES AG",
+       "weight": 0.036000780686396255,
+       "type": "EQUITY_ORDINARY",
+       "isin": "DE0006231004"
+      },
+      "weight": 0.036000780686396255
+     },
+     {
+      "compositionCharacteristics": {
+       "date": "2026-11-25",
+       "name": "ELI LILLY & CO",
+       "weight": 0.03166315662182538,
+       "type": "EQUITY_ORDINARY",
+       "isin": "US5324571083"
+      },
+      "weight": 0.03166315662182538
+     },
+     {
+      "compositionCharacteristics": {
+       "date": "2026-11-25",
+       "name": "ING GROEP NV",
+       "weight": 0.02610490562630852,
+       "type": "EQUITY_ORDINARY",
+       "isin": "NL0011821202"
+      },
+      "weight": 0.02610490562630852
+     },
+     {
+      "compositionCharacteristics": {
+       "date": "2026-11-25",
+       "name": "DHL GROUP (XETRA)",
+       "weight": 0.023253926887834987,
+       "type": "EQUITY_ORDINARY",
+       "isin": "DE0005552004"
+      },
+      "weight": 0.023253926887834987
+     },
+     {
+      "compositionCharacteristics": {
+       "date": "2026-11-25",
+       "name": "SANOFI - PARIS",
+       "weight": 0.022132865958594986,
+       "type": "EQUITY_ORDINARY",
+       "isin": "FR0000120578"
+      },
+      "weight": 0.022132865958594986
+     },
+     {
+      "compositionCharacteristics": {
+       "date": "2026-11-25",
+       "name": "TOTALENERGIES SE PARIS",
+       "weight": 0.017306923179863664,
+       "type": "EQUITY_ORDINARY",
+       "isin": "FR0000120271"
+      },
+      "weight": 0.017306923179863664
+     },
+     {
+      "compositionCharacteristics": {
+       "date": "2026-11-25",
+       "name": "PKO BANK POLSKI",
+       "weight": 0.016745225721298402,
+       "type": "EQUITY_ORDINARY",
+       "isin": "PLPKO0000016"
+      },
+      "weight": 0.016745225721298402
+     },
+     {
+      "compositionCharacteristics": {
+       "date": "2026-11-25",
+       "name": "SIEMENS AG-REG",
+       "weight": 0.016324561877278192,
+       "type": "EQUITY_ORDINARY",
+       "isin": "DE0007236101"
+      },
+      "weight": 0.016324561877278192
+     },
+     {
+      "compositionCharacteristics": {
+       "date": "2026-11-25",
+       "name": null,
+       "weight": 0.001390109350509356,
+       "type": "CASH",
+       "isin": null
+      },
+      "weight": 0.001390109350509356
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,99 @@
+package app.tryfolio.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import app.tryfolio.ui.umbruch.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.tryfolio.AppState
+import app.tryfolio.engine.Quellenrang
+import app.tryfolio.engine.Quellenwahl
+import app.tryfolio.engine.Runde12
+import app.tryfolio.i18n.Runde12Texte
+import app.tryfolio.i18n.Runde15Texte
+import app.tryfolio.i18n.S
+import kotlinx.coroutines.delay
+
+// Bausteine fuer Anzeigen ohne Kurse: Uhr fuer die Handelsregel, Grund einer Sperre, Hinweis mit Sprung zu den Datenquellen,
+// Ladefrist statt endloser Ladeanzeige.
+
+// Die Uhr der Seite fuer die Handelsregel: ein Kurs dieser Sitzung altert, auch wenn nichts neu zeichnet.
+@Composable
+fun rememberHandelJetzt(): State<Long> = produceState(System.currentTimeMillis()) {
+    while (true) { delay(5_000L); value = System.currentTimeMillis() }
+}
+
+// Grund, warum nicht gehandelt werden kann: kein Netz, Yahoo abgeschaltet oder einfach kein aktueller Kurs.
+// stand: der Stand eines gemerkten Kurses; er steht schon unter dem Kurs und kommt hier nicht noch einmal vor.
+@Composable
+@Suppress("UNUSED_PARAMETER")
+fun handelSperreText(stand: String?, ohneVerbindung: Boolean): String {
+    val ausWahl by Quellenwahl.ausFlow.collectAsStateWithLifecycle()
+    ausWahl.size
+    val grund = Runde12.grund(ohneVerbindung, Quellenwahl.hauptquelleAus())
+    val basis = Runde12Texte.t(
+        when (grund) { Runde12.Grund.NETZ -> "han.netz"; Runde12.Grund.QUELLE_AUS -> "han.aus"; Runde12.Grund.UNBEKANNT -> "han.ohne" },
+        Runde12Texte.quelleName(Quellenrang.Q.YAHOO),
+    )
+    return basis
+}
+
+// Ladeanzeige mit Frist: wahr, wenn laedt schon laenger als die Frist anhaelt. Danach steht der Grund da.
+@Composable
+fun rememberLadeFrist(laedt: Boolean, schluessel: Any? = null): Boolean {
+    var abgelaufen by remember(schluessel) { mutableStateOf(false) }
+    LaunchedEffect(laedt, schluessel) {
+        if (laedt) { delay(Runde12.LADEFRIST_MS); abgelaufen = true } else abgelaufen = false
+    }
+    return abgelaufen && laedt
+}
+
+// Leere Liste von Kursen: nennt den Grund (Netz, abgeschaltete Hauptquelle oder Pause der Quelle), mit Sprung zu den Datenquellen
+// bei abgeschaltetem Yahoo und mit "Erneut versuchen", wenn die Stelle es kann.
+@Composable
+fun KeineKurseHinweis(state: AppState, oeffnen: (String) -> Unit, standardText: String, modifier: Modifier = Modifier, erneut: (() -> Unit)? = null) {
+    val ausWahl by Quellenwahl.ausFlow.collectAsStateWithLifecycle()
+    ausWahl.size
+    val grund = Runde12.grund(state.market.ohneVerbindung(), Quellenwahl.hauptquelleAus())
+    Column(modifier) {
+        when (grund) {
+            Runde12.Grund.NETZ -> Text(Runde12Texte.t("leer.netz"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Runde12.Grund.QUELLE_AUS -> QuellenAusHinweis(listOf(Quellenrang.Q.YAHOO), oeffnen)
+            Runde12.Grund.UNBEKANNT -> Text(standardText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (erneut != null) Text(
+            S.erneutVersuchen, style = MaterialTheme.typography.labelMedium, color = LocalSignal.current.link,
+            modifier = Modifier.textKlick(0.dp) { erneut() }.padding(vertical = 6.dp),
+        )
+    }
+}
+
+// Kennzahlen eines Werts fehlen (kein Profil geladen): nach der Ladefrist steht da, warum, statt Strichen ohne Wort.
+@Composable
+fun KennzahlenFehlenHinweis(state: AppState, geladen: Boolean, schluessel: Any?, oeffnen: (String) -> Unit) {
+    val frist = rememberLadeFrist(!geladen, schluessel)
+    if (!frist) return
+    KeineKurseHinweis(state, oeffnen, Runde12Texte.t("kz.fehlen"), Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
+}
+
+// Kennzahlen aus Ersatzquellen, weil die Hauptquelle abgeschaltet ist: ein Satz und der Weg zu den Datenquellen.
+@Composable
+fun KennzahlenLueckeHinweis(oeffnen: (String) -> Unit) {
+    Column(Modifier.padding(horizontal = 0.dp)) {
+        Text(
+            Runde15Texte.t("kz.luecke"), style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.warn,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+        )
+        QuellenAusHinweis(listOf(Quellenrang.Q.YAHOO), oeffnen)
+    }
+}

@@ -1,0 +1,114 @@
+# iPhone- und iPad-App von Tryfolio auf Codemagic (Alternative zu .github/workflows/ios.yml).
+# Gleicher Ablauf: Kotlin-Framework aus ios/, Xcode-Hülle iosApp/ ohne Signatur, Payload/Tryfolio.app
+# als Tryfolio-<Fassung>-ios-unsigned.ipa. Die IPA liegt danach unter den Artefakten des Laufs.
+#
+# Einrichten (einmal): auf codemagic.io mit GitHub anmelden, ein persönliches Konto nehmen (kein Team, sonst entfallen
+# die freien macOS-Minuten), das Repository freigeben und den Workflow „ios-unsigned“ starten. Optional hängt der Lauf
+# die IPA an das GitHub-Release v<Fassung>: dazu in Codemagic eine Umgebungsgruppe „github“ mit GITHUB_TOKEN (Zugriff
+# contents: write auf dieses Repository) anlegen und unten bei environment „groups: [github]“ ergänzen.
+workflows:
+  ios-unsigned:
+    name: iOS-IPA (unsigniert)
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      xcode: latest
+      java: 17
+    triggering:
+      events:
+        - tag
+      tag_patterns:
+        - pattern: "v*"
+    scripts:
+      - name: Fassung
+        script: |
+          fassung=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
+          echo "FASSUNG=$fassung" >> "$CM_ENV"
+          xcodebuild -version
+      - name: Kotlin-Framework bauen
+        script: |
+          chmod +x gradlew
+          ./gradlew -p ios linkReleaseFrameworkIosArm64 --no-daemon
+      - name: App bauen (ohne Signatur)
+        script: |
+          xcodebuild -project iosApp/iosApp.xcodeproj -target iosApp -configuration Release -sdk iphoneos \
+            SYMROOT="$CM_BUILD_DIR/build-ios" MARKETING_VERSION="$FASSUNG" CURRENT_PROJECT_VERSION="${BUILD_NUMBER:-1}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+      - name: IPA packen
+        script: |
+          app="$CM_BUILD_DIR/build-ios/Release-iphoneos/Tryfolio.app"
+          test -d "$app" || { echo "Tryfolio.app fehlt"; exit 1; }
+          mkdir -p ausgabe paket/Payload
+          cp -R "$app" paket/Payload/
+          (cd paket && zip -qry "../ausgabe/Tryfolio-$FASSUNG-ios-unsigned.ipa" Payload)
+          ls -l ausgabe
+      - name: An das Release der Fassung hängen (nur mit GITHUB_TOKEN)
+        script: |
+          if [ -z "$GITHUB_TOKEN" ]; then echo "Kein GITHUB_TOKEN, die IPA liegt nur unter den Artefakten"; exit 0; fi
+          tag="v$FASSUNG"
+          if ! gh release view "$tag" >/dev/null 2>&1; then echo "Kein Release $tag"; exit 0; fi
+          gh release upload "$tag" "ausgabe/Tryfolio-$FASSUNG-ios-unsigned.ipa" --clobber
+    artifacts:
+      - ausgabe/*.ipa
+
+  # Mac-Programm als Zip und DMG (Apple Silicon). Startet nur von Hand oder per API, kein triggering:. Ohne die Umgebungs-
+  # gruppe „mac-signatur“ bleiben beide unsigniert. Gruppe anlegen (in Codemagic, nicht im Repository) mit:
+  # TRYFOLIO_MAC_ZERTIFIKAT (.p12, base64), TRYFOLIO_MAC_ZERTIFIKAT_KENNWORT, TRYFOLIO_MAC_IDENTITY (Name des Zertifikats
+  # ohne „Developer ID Application:“), TRYFOLIO_NOTAR_APPLE_ID, TRYFOLIO_NOTAR_PASSWORD, TRYFOLIO_NOTAR_TEAM.
+  mac-desktop:
+    name: Mac-Programm (DMG und Zip)
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      java: 17
+      # groups:
+      #   - mac-signatur
+    scripts:
+      - name: Fassung
+        script: |
+          fassung=$(sed -n 's/^val tryfolioVersion = "\(.*\)"/\1/p' desktop/build.gradle.kts)
+          echo "VERSION=$fassung" >> "$CM_ENV"
+          mkdir -p ausgabe
+          chmod +x gradlew
+      - name: Zip zum Entpacken
+        script: |
+          ./gradlew --no-daemon :desktop:createDistributable
+          app=$(ls -d desktop/build/compose/binaries/main/app/*.app | head -1)
+          ditto -c -k --keepParent "$app" "ausgabe/Tryfolio-$VERSION-mac-arm64.zip"
+      - name: Selbsttest des Programms (ohne Fenster)
+        script: |
+          app=$(ls -d desktop/build/compose/binaries/main/app/*.app | head -1)
+          exe=$(ls "$app/Contents/MacOS" | head -1)
+          "$app/Contents/MacOS/$exe" --selbsttest "$PWD/selbsttest.txt" || true
+          cat selbsttest.txt || true
+      - name: DMG (signiert und notarisiert, wenn die Gruppe gesetzt ist)
+        script: |
+          extra=""
+          if [ -n "$TRYFOLIO_MAC_ZERTIFIKAT" ] && [ -n "$TRYFOLIO_MAC_IDENTITY" ]; then
+            schluessel="$CM_BUILD_DIR/tryfolio.keychain-db"
+            pw="$(uuidgen)"
+            security create-keychain -p "$pw" "$schluessel"
+            security set-keychain-settings -lut 21600 "$schluessel"
+            security unlock-keychain -p "$pw" "$schluessel"
+            echo "$TRYFOLIO_MAC_ZERTIFIKAT" | base64 --decode > "$CM_BUILD_DIR/zertifikat.p12"
+            security import "$CM_BUILD_DIR/zertifikat.p12" -k "$schluessel" -P "$TRYFOLIO_MAC_ZERTIFIKAT_KENNWORT" -T /usr/bin/codesign
+            rm -f "$CM_BUILD_DIR/zertifikat.p12"
+            security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$schluessel" >/dev/null
+            security list-keychains -d user -s "$schluessel" login.keychain-db
+            export TRYFOLIO_MAC_KEYCHAIN="$schluessel"
+            extra="-Ptryfolio.mac.signieren"
+          else
+            echo "Keine Signatur hinterlegt: das DMG bleibt unsigniert"
+          fi
+          ./gradlew --no-daemon :desktop:packageDmg -Ptryfolio.dmg $extra
+          if [ -n "$extra" ] && [ -n "$TRYFOLIO_NOTAR_APPLE_ID" ] && [ -n "$TRYFOLIO_NOTAR_PASSWORD" ] && [ -n "$TRYFOLIO_NOTAR_TEAM" ]; then
+            ./gradlew --no-daemon :desktop:notarizeDmg -Ptryfolio.dmg $extra
+          fi
+          cp desktop/build/compose/binaries/main/dmg/*.dmg "ausgabe/Tryfolio-$VERSION-mac-arm64.dmg"
+      - name: Pruefsummen
+        script: |
+          (cd ausgabe && shasum -a 256 * > SHA256-mac.txt && cat SHA256-mac.txt)
+    artifacts:
+      - ausgabe/*
+      - selbsttest.txt

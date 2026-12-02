@@ -1,0 +1,28 @@
+{
+ "data": {
+  "funds": {
+   "etfs": {
+    "datas": [
+     {
+      "fundName": "State Street® SPDR® MSCI World UCITS ETF (Acc)",
+      "fundTicker": "SPPW GY",
+      "fundUri": "/de/de/intermediary/etfs/state-street-spdr-msci-world-ucits-etf-acc-sppw-gy",
+      "keywords": "State Street® SPDR® MSCI World UCITS ETF Acc, State Street® SPDR® MSCI World UCITS ETF (Acc), SPPW, SWRD, SWLD, Aktien, SPPW GY, SWRD IM, SWRD NA, SWLD LN, SWRD LN, SWRD SE, IE00BFY0GT14, Core"
+     },
+     {
+      "fundName": "State Street® SPDR® S&P® U.S. Dividend Aristocrats UCITS ETF (Dist)",
+      "fundTicker": "SPYD GY",
+      "fundUri": "/de/de/intermediary/etfs/state-street-spdr-sp-us-dividend-aristocrats-ucits-etf-dist-spyd-gy",
+      "keywords": "State Street® SPDR® SP® US Dividend Aristocrats UCITS ETF Dist, State Street® SPDR® S&P® U.S. Dividend Aristocrats UCITS ETF (Dist), SPYD, USDV, UDVD, Aktien, SPYD GY, USDV LN, UDVD LN, USDV SE, USDV IM, IE00B6YX5D40, Core, Smart Beta"
+     },
+     {
+      "fundName": "Ohne Kuerzel",
+      "fundTicker": "X",
+      "fundUri": "/de/de/intermediary/etfs/kaputt",
+      "keywords": "IE0000000001"
+     }
+    ]
+   }
+  }
+ }
+}

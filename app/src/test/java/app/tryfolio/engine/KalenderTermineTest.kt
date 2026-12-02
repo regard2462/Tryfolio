@@ -1,0 +1,115 @@
+package app.tryfolio.engine
+
+import app.tryfolio.engine.TradeCalendar.MakroArt
+import app.tryfolio.market.NasdaqKalender
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+
+// Feste Termine des Handelskalenders: Fed, EZB, CPI (2026 und 2027) und Boersentage (geschlossen, verkuerzt).
+class KalenderTermineTest {
+
+    private fun d(j: Int, m: Int, t: Int) = LocalDate.of(j, m, t)
+    private fun monat(ym: YearMonth, art: MakroArt) = KalenderTermine.MAKRO.filter { YearMonth.from(it.datum) == ym && it.art == art }.map { it.datum }
+
+    @Test
+    fun fedDatesMatchTheFomcCalendar() {
+        assertEquals(8, KalenderTermine.FED.count { it.year == 2026 })
+        assertEquals(8, KalenderTermine.FED.count { it.year == 2027 })
+        assertEquals(listOf(d(2026, 12, 9)), monat(YearMonth.of(2026, 12), MakroArt.FED))
+        assertEquals(listOf(d(2026, 10, 28)), monat(YearMonth.of(2026, 10), MakroArt.FED))
+        assertEquals(listOf(d(2027, 6, 9)), monat(YearMonth.of(2027, 6), MakroArt.FED))
+        assertTrue(monat(YearMonth.of(2026, 11), MakroArt.FED).isEmpty())
+    }
+
+    @Test
+    fun ecbAndCpiDates() {
+        assertEquals(listOf(d(2026, 12, 17)), monat(YearMonth.of(2026, 12), MakroArt.EZB))
+        assertEquals(listOf(d(2027, 2, 4)), monat(YearMonth.of(2027, 2), MakroArt.EZB))
+        assertEquals(8, KalenderTermine.EZB.count { it.year == 2027 })
+        assertEquals(12, KalenderTermine.CPI.count { it.year == 2026 })
+        assertEquals(12, KalenderTermine.CPI.count { it.year == 2027 })
+        assertEquals(listOf(d(2026, 11, 10)), monat(YearMonth.of(2026, 11), MakroArt.CPI))
+        assertEquals(listOf(d(2026, 12, 10)), monat(YearMonth.of(2026, 12), MakroArt.CPI))
+    }
+
+    @Test
+    fun monthFilterAndWeekdays() {
+        val nov = KalenderTermine.MAKRO.filter { YearMonth.from(it.datum) == YearMonth.of(2026, 11) }
+        assertEquals(listOf(d(2026, 11, 10)), nov.map { it.datum })
+        val dez = KalenderTermine.MAKRO.filter { YearMonth.from(it.datum) == YearMonth.of(2026, 12) }
+        assertEquals(listOf(d(2026, 12, 9), d(2026, 12, 10), d(2026, 12, 17)), dez.map { it.datum })
+        KalenderTermine.MAKRO.forEach {
+            assertFalse(it.datum.toString(), it.datum.dayOfWeek == DayOfWeek.SATURDAY || it.datum.dayOfWeek == DayOfWeek.SUNDAY)
+            assertEquals(it.art, TradeCalendar.makroArt(it.termin))
+        }
+    }
+
+    @Test
+    fun networkEntriesWinOverFixedOnes() {
+        val netz = TradeCalendar.Makro(d(2026, 11, 10), MakroArt.CPI, NasdaqKalender.Wirtschaftstermin(d(2026, 11, 10).toEpochDay(), 510, "United States", "CPI (YoY)", "3.0%", "3.1%", "3.0%"))
+        val alle = KalenderTermine.mitFesten(listOf(netz))
+        assertEquals(1, alle.count { it.datum == d(2026, 11, 10) && it.art == MakroArt.CPI })
+        assertEquals("CPI (YoY)", alle.first { it.datum == d(2026, 11, 10) && it.art == MakroArt.CPI }.termin.name)
+        assertEquals(KalenderTermine.MAKRO.size, KalenderTermine.mitFesten(emptyList()).size)
+    }
+
+    @Test
+    fun thanksgiving2026ClosesTheUsOnly() {
+        assertEquals(listOf("US"), KalenderTermine.geschlossen(d(2026, 11, 26), emptySet()))
+        assertEquals(listOf("US"), KalenderTermine.geschlossen(d(2026, 11, 26), setOf("US", "DE")))
+        assertTrue(KalenderTermine.auffaellig(d(2026, 11, 26), emptySet()))
+        assertEquals(listOf("US"), KalenderTermine.kurz(d(2026, 11, 27), emptySet()))
+        assertTrue(KalenderTermine.geschlossen(d(2026, 11, 27), emptySet()).isEmpty())
+        assertEquals("Thanksgiving", KalenderTermine.anlass("US", d(2026, 11, 26), true))
+    }
+
+    @Test
+    fun december2026ForXetraAndNyse() {
+        // 24.12.: Xetra zu, NYSE bis 13:00; 25.12. beide zu; 30.12. Xetra verkuerzt; 31.12. Xetra zu, NYSE normal
+        assertEquals(listOf("DE"), KalenderTermine.geschlossen(d(2026, 12, 24), emptySet()))
+        assertEquals(listOf("US"), KalenderTermine.kurz(d(2026, 12, 24), emptySet()))
+        assertEquals(listOf("US", "DE"), KalenderTermine.geschlossen(d(2026, 12, 25), emptySet()))
+        assertTrue(KalenderTermine.geschlossen(d(2026, 12, 26), emptySet()).isEmpty())
+        assertEquals(listOf("DE"), KalenderTermine.kurz(d(2026, 12, 30), emptySet()))
+        assertEquals(listOf("DE"), KalenderTermine.geschlossen(d(2026, 12, 31), emptySet()))
+        assertTrue(KalenderTermine.kurz(d(2026, 12, 31), emptySet()).isEmpty())
+    }
+
+    @Test
+    fun holidays2026And2027() {
+        assertEquals(listOf("US"), KalenderTermine.geschlossen(d(2026, 7, 3), emptySet()))
+        assertEquals(listOf("US", "DE"), KalenderTermine.geschlossen(d(2027, 3, 26), emptySet()))
+        assertEquals(listOf("DE"), KalenderTermine.geschlossen(d(2027, 3, 29), emptySet()))
+        assertEquals(listOf("US"), KalenderTermine.geschlossen(d(2027, 6, 18), emptySet()))
+        assertEquals(listOf("US"), KalenderTermine.geschlossen(d(2027, 7, 5), emptySet()))
+        assertEquals(listOf("US"), KalenderTermine.geschlossen(d(2027, 11, 25), emptySet()))
+        assertEquals(listOf("US"), KalenderTermine.kurz(d(2027, 11, 26), emptySet()))
+        assertEquals(listOf("US", "DE"), KalenderTermine.geschlossen(d(2027, 12, 24), emptySet()))
+        assertEquals(listOf("DE"), KalenderTermine.geschlossen(d(2027, 12, 31), emptySet()))
+        assertTrue(KalenderTermine.geschlossen(d(2027, 5, 1), emptySet()).isEmpty())
+        assertTrue(KalenderTermine.geschlossen(d(2026, 12, 26), emptySet()).isEmpty())
+    }
+
+    @Test
+    fun heldCountriesAreAdded() {
+        assertEquals(listOf("US", "DE", "GB"), KalenderTermine.boersen(setOf("GB", "XX")))
+        assertEquals(listOf("GB"), KalenderTermine.geschlossen(d(2026, 8, 31), setOf("GB")))
+        assertTrue(KalenderTermine.geschlossen(d(2026, 8, 31), emptySet()).isEmpty())
+    }
+
+    @Test
+    fun calendarSpanReachesTheFixedDates() {
+        val zone = ZoneId.of("Europe/Berlin")
+        val s = TradeCalendar.spanne(emptyList(), emptyList(), YearMonth.of(2026, 11), zone)
+        assertEquals(YearMonth.of(2026, 11), s.start)
+        assertEquals(YearMonth.of(2027, 11), s.endInclusive)
+        assertEquals(YearMonth.of(2027, 12), TradeCalendar.spanne(emptyList(), emptyList(), YearMonth.of(2027, 5), zone).endInclusive)
+        assertEquals(YearMonth.of(2028, 3), TradeCalendar.spanne(emptyList(), emptyList(), YearMonth.of(2028, 3), zone).endInclusive)
+    }
+}

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- www.bundesbank.de nutzt die Telekom Security TLS ECC Root 2020 (SHA-256 578AF4DE D0853F4E 5998DB4A EAF9CBEA
+     8D945F60 B620A38D 1A3C13B2 BC7BA8E1, Mozilla- und JDK-Wurzelliste), die Android erst ab 16 mitbringt. Nur fuer
+     diesen Host kommt sie zu den Systemwurzeln hinzu; alle anderen Verbindungen bleiben unveraendert. -->
+<network-security-config>
+    <domain-config>
+        <domain includeSubdomains="false">www.bundesbank.de</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/telekom_security_tls_ecc_root_2020" />
+        </trust-anchors>
+    </domain-config>
+    <!-- mcd.om (Boerse Maskat) sendet nur das Serverzertifikat, nicht das Zwischenzertifikat von DigiCert Global G2 TLS RSA
+         SHA256 2020 CA1 (SHA-256 C8025F9F C65FDFC9 5B3CA8CC 7867B9A5 87B52779 73957917 463FC813 D0B625A9, ausgestellt von
+         DigiCert Global Root G2, Adresse aus dem Serverzertifikat, cacerts.digicert.com). Nur fuer diesen Host kommt es zu den
+         Systemwurzeln hinzu; Ablauf und Hostname des Serverzertifikats prueft Android weiter, alle anderen Verbindungen bleiben
+         unveraendert. -->
+    <domain-config>
+        <domain includeSubdomains="true">mcd.om</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/digicert_global_g2_tls_rsa_2020_ca1" />
+        </trust-anchors>
+    </domain-config>
+    <!-- dsebd.org (alter Auftritt der Boerse Dhaka) sendet das Zwischenzertifikat Sectigo Public Server Authentication CA DV R36
+         nicht mit (SHA-256 8C54C334 B66BA4E4 26772AF4 A3F9136C 19A1AEC7 29FDB28C 535C07A5 A4EF22E0, Adresse aus dem Serverzertifikat,
+         crt.sectigo.com). Es gilt nur fuer diesen Host zusaetzlich zu den Systemwurzeln. -->
+    <domain-config>
+        <domain includeSubdomains="true">dsebd.org</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/sectigo_public_server_authentication_ca_dv_r36" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

@@ -1,0 +1,220 @@
+[
+ {
+  "name": "dollar_mit_bezug",
+  "quartal": {
+   "stichtag": "2026-09-30",
+   "eingereicht": "2026-11-10",
+   "summe": 9400000.0,
+   "positionen": [
+    {
+     "name": "EXAMPLE ALPHA CORP",
+     "kuerzel": "EXA",
+     "cusip": "111111111",
+     "wert": 6000000.0,
+     "stueck": 60000.0,
+     "art": "aktie"
+    },
+    {
+     "name": "BETA & SONS INC",
+     "kuerzel": "BSI",
+     "cusip": "222222222",
+     "wert": 2500000.0,
+     "stueck": 25000.0,
+     "art": "aktie"
+    },
+    {
+     "name": "GAMMA NOTES",
+     "kuerzel": null,
+     "cusip": "333333333",
+     "wert": 800000.0,
+     "stueck": 800000.0,
+     "art": "anleihe"
+    }
+   ]
+  }
+ },
+ {
+  "name": "dollar_ohne_bezug",
+  "quartal": {
+   "stichtag": "2026-09-30",
+   "eingereicht": "2026-11-10",
+   "summe": 9400000.0,
+   "positionen": [
+    {
+     "name": "EXAMPLE ALPHA CORP",
+     "kuerzel": "EXA",
+     "cusip": "111111111",
+     "wert": 6000000.0,
+     "stueck": 60000.0,
+     "art": "aktie"
+    },
+    {
+     "name": "BETA & SONS INC",
+     "kuerzel": "BSI",
+     "cusip": "222222222",
+     "wert": 2500000.0,
+     "stueck": 25000.0,
+     "art": "aktie"
+    },
+    {
+     "name": "GAMMA NOTES",
+     "kuerzel": null,
+     "cusip": "333333333",
+     "wert": 800000.0,
+     "stueck": 800000.0,
+     "art": "anleihe"
+    },
+    {
+     "name": "DELTA & CO",
+     "kuerzel": null,
+     "cusip": "444444444",
+     "wert": 400000.0,
+     "stueck": 4000.0,
+     "art": "put"
+    },
+    {
+     "name": "EXAMPLE ALPHA CORP",
+     "kuerzel": "EXA",
+     "cusip": "111111111",
+     "wert": 300000.0,
+     "stueck": 3000.0,
+     "art": "call"
+    },
+    {
+     "name": "EPSILON LTD",
+     "kuerzel": null,
+     "cusip": "555555555",
+     "wert": 100000.0,
+     "stueck": 1000.0,
+     "art": "aktie"
+    }
+   ]
+  }
+ },
+ {
+  "name": "bis_2022_in_tausend",
+  "quartal": {
+   "stichtag": "2022-06-30",
+   "eingereicht": "2022-08-10",
+   "summe": 9400000000.0,
+   "positionen": [
+    {
+     "name": "EXAMPLE ALPHA CORP",
+     "kuerzel": "EXA",
+     "cusip": "111111111",
+     "wert": 6000000000.0,
+     "stueck": 60000.0,
+     "art": "aktie"
+    },
+    {
+     "name": "BETA & SONS INC",
+     "kuerzel": "BSI",
+     "cusip": "222222222",
+     "wert": 2500000000.0,
+     "stueck": 25000.0,
+     "art": "aktie"
+    },
+    {
+     "name": "GAMMA NOTES",
+     "kuerzel": null,
+     "cusip": "333333333",
+     "wert": 800000000.0,
+     "stueck": 800000.0,
+     "art": "anleihe"
+    },
+    {
+     "name": "DELTA & CO",
+     "kuerzel": null,
+     "cusip": "444444444",
+     "wert": 400000000.0,
+     "stueck": 4000.0,
+     "art": "put"
+    },
+    {
+     "name": "EXAMPLE ALPHA CORP",
+     "kuerzel": "EXA",
+     "cusip": "111111111",
+     "wert": 300000000.0,
+     "stueck": 3000.0,
+     "art": "call"
+    },
+    {
+     "name": "EPSILON LTD",
+     "kuerzel": null,
+     "cusip": "555555555",
+     "wert": 100000000.0,
+     "stueck": 1000.0,
+     "art": "aktie"
+    }
+   ]
+  }
+ },
+ {
+  "name": "tausend_mit_bezug",
+  "quartal": {
+   "stichtag": "2026-09-30",
+   "eingereicht": "2026-11-10",
+   "summe": 8650000.0,
+   "positionen": [
+    {
+     "name": "EXAMPLE ALPHA CORP",
+     "kuerzel": "EXA",
+     "cusip": "111111111",
+     "wert": 6000000.0,
+     "stueck": 60000.0,
+     "art": "aktie"
+    },
+    {
+     "name": "BETA & SONS INC",
+     "kuerzel": "BSI",
+     "cusip": "222222222",
+     "wert": 2500000.0,
+     "stueck": 25000.0,
+     "art": "aktie"
+    },
+    {
+     "name": "EPSILON LTD",
+     "kuerzel": null,
+     "cusip": "555555555",
+     "wert": 100000.0,
+     "stueck": 1000.0,
+     "art": "aktie"
+    },
+    {
+     "name": "THETA PLC",
+     "kuerzel": null,
+     "cusip": "666666666",
+     "wert": 50000.0,
+     "stueck": 500.0,
+     "art": "aktie"
+    }
+   ]
+  }
+ },
+ {
+  "name": "tausend_ohne_bezug",
+  "quartal": {
+   "stichtag": "2026-09-30",
+   "eingereicht": "2026-11-10",
+   "summe": 8650000.0,
+   "positionen": [
+    {
+     "name": "EXAMPLE ALPHA CORP",
+     "kuerzel": "EXA",
+     "cusip": "111111111",
+     "wert": 6000000.0,
+     "stueck": 60000.0,
+     "art": "aktie"
+    },
+    {
+     "name": "BETA & SONS INC",
+     "kuerzel": "BSI",
+     "cusip": "222222222",
+     "wert": 2500000.0,
+     "stueck": 25000.0,
+     "art": "aktie"
+    }
+   ]
+  }
+ }
+]

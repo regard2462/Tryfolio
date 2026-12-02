@@ -1,0 +1,44 @@
+package app.tryfolio.plattform
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import app.tryfolio.engine.BildAblage
+import app.tryfolio.engine.BildWeiter
+import app.tryfolio.ios.Dateien
+import platform.Foundation.NSTemporaryDirectory
+import platform.Foundation.NSURL
+import platform.UIKit.UIActivityViewController
+import platform.UIKit.popoverPresentationController
+
+// Ablage fuer die Bildvorschau (ui/BildVorschau.kt). iOS legt die Datei im Zwischenordner der App ab; Teilen zeigt das
+// Teilen-Menue des Systems (dort auch "In Dateien sichern"). Bilder werden auf iOS derzeit nicht erzeugt (exportBildMoeglich).
+@Composable
+fun rememberBildAblage(bytes: () -> ByteArray?, mime: String, fertig: (dateiname: String, ort: String?) -> Unit): BildAblage {
+    val daten by rememberUpdatedState(bytes)
+    val ende by rememberUpdatedState(fertig)
+    val letzter = remember { arrayOfNulls<String>(1) }
+    return remember {
+        BildAblage(
+            speichern = { name ->
+                var sauber = name
+                for (z in listOf("\\", "/", ":", "*", "?", "\"", "<", ">", "|")) sauber = sauber.replace(z, "_")
+                sauber = sauber.ifBlank { "export" }
+                val pfad = NSTemporaryDirectory().trimEnd('/') + "/" + sauber
+                val b = daten()
+                if (b != null && Dateien.schreiben(pfad, b)) { letzter[0] = pfad; ende(sauber, "") } else ende(sauber, null)
+            },
+            weiter = {
+                val pfad = letzter[0]
+                val vc = obersterBildschirm()
+                if (pfad != null && vc != null) {
+                    val menue = UIActivityViewController(activityItems = listOf(NSURL.fileURLWithPath(pfad)), applicationActivities = null)
+                    menue.popoverPresentationController?.sourceView = vc.view
+                    vc.presentViewController(menue, animated = true, completion = null)
+                }
+            },
+            art = BildWeiter.TEILEN,
+        )
+    }
+}
