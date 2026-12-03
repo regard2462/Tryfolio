@@ -1,0 +1,18 @@
+# Bekannte Befunde der Barrierefreiheitspruefung (BildTestBasis.barrierefreiAbschliessen). Je Zeile ein Schluessel: Szene, Regel-ID, Kennung, Text.
+# Stand 30.11.2026, Einrichtung. Behobene Befunde streichen, neue nie eintragen, sondern beheben. Aktualisieren: pruefgang/bekannt-uebernehmen.py
+# barrierefrei-eingerichtet
+modelle_auf W-1.4.3 de_hell: –
+modelle_auf W-1.4.3 en_hell: –
+seite_depotverlauf D-03 de_130: Zeitgewichtet: Die Kurve folgt allein der Kursbewegung. Käuf
+seite_depotverlauf D-03 de_200: Zeitgewichtet: Die Kurve folgt allein der Kursbewegung. Käuf
+seite_erscheinungsbild W-1.4.3 de_dunkel: Märkte
+seite_erscheinungsbild W-1.4.3 de_hell: Märkte
+seite_erscheinungsbild W-1.4.3 en_hell: Markets
+seite_kalender W-1.4.3 de_dunkel: Sa
+seite_kalender W-1.4.3 de_dunkel: So
+seite_kalender W-1.4.3 de_hell: Sa
+seite_kalender W-1.4.3 de_hell: So
+seite_kalender W-1.4.3 en_hell: Sa
+seite_kalender W-1.4.3 en_hell: Su
+seite_maerkte_stimmung A-03 de: Quellen
+seite_werkzeug_sparen D-06 de_200: Sparrate steigt jedes Jahr um

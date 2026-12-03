@@ -1,0 +1,111 @@
+{
+ "q": [
+  {
+   "k": "ci",
+   "n": "Chinn und Ito, Chinn-Ito-Index der Kapitalverkehrsöffnung (KAOPEN, Stand 2023, freie Nutzung mit Quellenangabe)",
+   "u": "https://web.pdx.edu/~ito/Chinn-Ito_website.htm"
+  },
+  {
+   "k": "mic",
+   "n": "ISO 10383, MIC-Liste, Rechtsträger der Börse",
+   "u": "https://www.iso20022.org/market-identifier-codes"
+  },
+  {
+   "k": "iana",
+   "n": "IANA Time Zone Database (gemeinfrei), Standardzeit",
+   "u": "https://www.iana.org/time-zones"
+  },
+  {
+   "k": "eu",
+   "n": "Verordnung (EU) Nr. 236/2012 über Leerverkäufe",
+   "u": "https://eur-lex.europa.eu/eli/reg/2012/236/oj"
+  },
+  {
+   "k": "esma",
+   "n": "Deutsche Börse, T+1-Umstellung in EU, UK und Schweiz (heute T+2)",
+   "u": "https://www.deutsche-boerse.com/dbg-en/about-us/regulation/regulation-post-trading/t-1-settlement-cycle/T-1-Settlement-Cycle--4041126"
+  },
+  {
+   "k": "bsehu",
+   "n": "Budapester Börse, Handelszeiten",
+   "u": "https://bse.hu/Products-and-Services/Trading-information/Trading-hours"
+  },
+  {
+   "k": "bvb",
+   "n": "Bukarester Börse, Handelsphasen",
+   "u": "https://www.bvb.ro/tradingandstatistics/tradingsessionschedule"
+  },
+  {
+   "k": "wpa",
+   "n": "Wikipedia, Artikel der Börsen (CC BY-SA 4.0)",
+   "u": "https://en.wikipedia.org/wiki/List_of_stock_exchanges"
+  }
+ ],
+ "belege": {
+  "eu": [
+   "fma-li-short.html",
+   "EU Regulation No\\. 236/2012 on short selling and certain aspects of credit default swaps \\(Short Selling Regulation, SSR\\) has been in force"
+  ],
+  "esma": [
+   "db-t1.html",
+   "shortening its settlement cycle from T\\+2 days to T\\+1 day"
+  ]
+ },
+ "eintraege": {
+  "HUN": [
+   {
+    "f": "z",
+    "w": "09:00 bis 17:00",
+    "q": "bsehu",
+    "beleg": [
+     "bse-hu-zeiten.html",
+     "Price Determination and matching 9\\.00.{0,160}Continuous Trading Phase \\(TRADE\\) From the end of Opening Auction Phase until 17\\.0"
+    ]
+   }
+  ],
+  "ROU": [
+   {
+    "f": "z",
+    "w": "10:00 bis 17:45",
+    "q": "bvb",
+    "beleg": [
+     "bvb-zeiten.html",
+     "Regular \\(REGS\\) 09:45 - 10:00 10:00\\* 10:00 - 17:45"
+    ]
+   }
+  ],
+  "LUX": [
+   {
+    "f": "z",
+    "w": "09:00 bis 17:35",
+    "q": "wpa",
+    "beleg": [
+     "wpa-LUX.html",
+     "normal trading sessions from 9:00 am to 5:35 pm"
+    ]
+   }
+  ],
+  "MUS": [
+   {
+    "f": "a",
+    "w": 3,
+    "q": "wpa",
+    "beleg": [
+     "wpa-MUS.html",
+     "delivery versus payment \\(DVP\\) on a T\\+3 day rotating basis"
+    ]
+   }
+  ],
+  "ZMB": [
+   {
+    "f": "z",
+    "w": "10:00 bis 14:00",
+    "q": "wpa",
+    "beleg": [
+     "wpa-ZMB.html",
+     "Trading takes place from Monday to Friday from 10:00 GMT\\+2 to 14:00 GMT\\+2"
+    ]
+   }
+  ]
+ }
+}

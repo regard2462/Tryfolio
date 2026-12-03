@@ -1,0 +1,24 @@
+{
+  "format": "fundamental",
+  "beschreibung": "Fundamentaldaten als CSV-Export (FMP, EODHD oder eigene Tabelle): eine Zeile je Berichtsperiode.",
+  "felder": [
+    {"id": "datum", "aliasse": ["date", "datum", "fiscalDateEnding", "period end", "periodEnd", "endDate", "period_end"], "pflicht": true},
+    {"id": "periode", "aliasse": ["period", "periode", "period type", "periodType", "frequency"], "pflicht": false},
+    {"id": "umsatz", "aliasse": ["revenue", "totalRevenue", "umsatz", "sales", "total revenue"], "pflicht": false},
+    {"id": "brutto", "aliasse": ["grossProfit", "bruttogewinn", "gross profit"], "pflicht": false},
+    {"id": "betrieb", "aliasse": ["operatingIncome", "betriebsergebnis", "operating income", "ebit"], "pflicht": false},
+    {"id": "gewinn", "aliasse": ["netIncome", "gewinn", "net income", "nettogewinn", "earnings"], "pflicht": false},
+    {"id": "ebitda", "aliasse": ["ebitda"], "pflicht": false},
+    {"id": "eps", "aliasse": ["eps", "epsDiluted", "gewinn je aktie"], "pflicht": false},
+    {"id": "aktiva", "aliasse": ["totalAssets", "bilanzsumme", "total assets"], "pflicht": false},
+    {"id": "schulden", "aliasse": ["totalDebt", "schulden", "shortLongTermDebtTotal", "total debt"], "pflicht": false},
+    {"id": "eigenkapital", "aliasse": ["totalStockholdersEquity", "totalStockholderEquity", "eigenkapital", "total equity"], "pflicht": false},
+    {"id": "kasse", "aliasse": ["cashAndCashEquivalents", "cash", "kasse"], "pflicht": false},
+    {"id": "cfbetrieb", "aliasse": ["operatingCashFlow", "totalCashFromOperatingActivities", "operativer cashflow"], "pflicht": false},
+    {"id": "fcf", "aliasse": ["freeCashFlow", "free cash flow", "freier cashflow"], "pflicht": false}
+  ],
+  "voreinstellungen": [
+    {"id": "fmp", "name": "FMP", "erkennung": ["date", "revenue", "netIncome"], "zuordnung": {}},
+    {"id": "eodhd", "name": "EODHD", "erkennung": ["date", "totalRevenue", "netIncome"], "zuordnung": {}}
+  ]
+}

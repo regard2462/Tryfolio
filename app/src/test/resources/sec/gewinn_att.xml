@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="utf-8"?><xbrl
+  xml:lang="en-US"
+  xmlns="http://www.xbrl.org/2003/instance"
+  xmlns:country="http://xbrl.sec.gov/country/2025"
+  xmlns:currency="http://xbrl.sec.gov/currency/2025"
+  xmlns:cyd="http://xbrl.sec.gov/cyd/2025"
+  xmlns:dei="http://xbrl.sec.gov/dei/2025"
+  xmlns:ecd="http://xbrl.sec.gov/ecd/2025"
+  xmlns:iso4217="http://www.xbrl.org/2003/iso4217"
+  xmlns:link="http://www.xbrl.org/2003/linkbase"
+  xmlns:srt="http://fasb.org/srt/2025"
+  xmlns:t="http://att.com/20251231"
+  xmlns:us-gaap="http://fasb.org/us-gaap/2025"
+  xmlns:utr="http://www.xbrl.org/2009/utr"
+  xmlns:xbrldi="http://xbrl.org/2006/xbrldi"
+  xmlns:xlink="http://www.w3.org/1999/xlink"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dei:DocumentFiscalYearFocus contextRef="c-1" id="f-132">2025</dei:DocumentFiscalYearFocus><dei:DocumentType contextRef="c-1" id="f-1">10-K</dei:DocumentType><dei:DocumentPeriodEndDate contextRef="c-1" id="f-4">2025-12-31</dei:DocumentPeriodEndDate>
+<unit id="usd"><measure>iso4217:USD</measure></unit>
+<context id="c-1"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier></entity><period><startDate>2025-01-01</startDate><endDate>2025-12-31</endDate></period></context>
+<context id="c-47"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier></entity><period><startDate>2024-01-01</startDate><endDate>2024-12-31</endDate></period></context>
+<context id="c-48"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier></entity><period><startDate>2023-01-01</startDate><endDate>2023-12-31</endDate></period></context>
+<context id="c-159"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">us-gaap:OperatingSegmentsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">t:CommunicationsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:SubsegmentsAxis">t:MobilityMember</xbrldi:explicitMember></segment></entity><period><startDate>2025-01-01</startDate><endDate>2025-12-31</endDate></period></context>
+<context id="c-160"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">us-gaap:OperatingSegmentsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">t:CommunicationsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:SubsegmentsAxis">t:BusinessWirelineMember</xbrldi:explicitMember></segment></entity><period><startDate>2025-01-01</startDate><endDate>2025-12-31</endDate></period></context>
+<context id="c-161"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">us-gaap:OperatingSegmentsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">t:CommunicationsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:SubsegmentsAxis">t:ConsumerWirelineMember</xbrldi:explicitMember></segment></entity><period><startDate>2025-01-01</startDate><endDate>2025-12-31</endDate></period></context>
+<context id="c-162"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">us-gaap:OperatingSegmentsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">t:CommunicationsMember</xbrldi:explicitMember></segment></entity><period><startDate>2025-01-01</startDate><endDate>2025-12-31</endDate></period></context>
+<context id="c-163"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">us-gaap:OperatingSegmentsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">t:LatinAmericaBusinessSegmentMember</xbrldi:explicitMember></segment></entity><period><startDate>2025-01-01</startDate><endDate>2025-12-31</endDate></period></context>
+<context id="c-164"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">us-gaap:OperatingSegmentsMember</xbrldi:explicitMember></segment></entity><period><startDate>2025-01-01</startDate><endDate>2025-12-31</endDate></period></context>
+<context id="c-165"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">t:DTVRelatedRetainedCostsMember</xbrldi:explicitMember></segment></entity><period><startDate>2025-01-01</startDate><endDate>2025-12-31</endDate></period></context>
+<context id="c-166"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">t:ParentAdministrationSupportMember</xbrldi:explicitMember></segment></entity><period><startDate>2025-01-01</startDate><endDate>2025-12-31</endDate></period></context>
+<context id="c-167"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">t:SecuritizationFeesMember</xbrldi:explicitMember></segment></entity><period><startDate>2025-01-01</startDate><endDate>2025-12-31</endDate></period></context>
+<context id="c-168"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">t:ValuePortfolioMember</xbrldi:explicitMember></segment></entity><period><startDate>2025-01-01</startDate><endDate>2025-12-31</endDate></period></context>
+<context id="c-169"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="us-gaap:SubsegmentsConsolidationItemsAxis">us-gaap:CorporateNonSegmentMember</xbrldi:explicitMember></segment></entity><period><startDate>2025-01-01</startDate><endDate>2025-12-31</endDate></period></context>
+<context id="c-170"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="us-gaap:SubsegmentsConsolidationItemsAxis">t:SegmentReconcilingItemsCertainSignificantItemsMember</xbrldi:explicitMember></segment></entity><period><startDate>2025-01-01</startDate><endDate>2025-12-31</endDate></period></context>
+<context id="c-171"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">us-gaap:CorporateAndOtherMember</xbrldi:explicitMember></segment></entity><period><startDate>2025-01-01</startDate><endDate>2025-12-31</endDate></period></context>
+<context id="c-172"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">us-gaap:OperatingSegmentsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">t:CommunicationsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:SubsegmentsAxis">t:MobilityMember</xbrldi:explicitMember></segment></entity><period><startDate>2024-01-01</startDate><endDate>2024-12-31</endDate></period></context>
+<context id="c-173"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">us-gaap:OperatingSegmentsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">t:CommunicationsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:SubsegmentsAxis">t:BusinessWirelineMember</xbrldi:explicitMember></segment></entity><period><startDate>2024-01-01</startDate><endDate>2024-12-31</endDate></period></context>
+<context id="c-174"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">us-gaap:OperatingSegmentsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">t:CommunicationsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:SubsegmentsAxis">t:ConsumerWirelineMember</xbrldi:explicitMember></segment></entity><period><startDate>2024-01-01</startDate><endDate>2024-12-31</endDate></period></context>
+<context id="c-175"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">us-gaap:OperatingSegmentsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">t:CommunicationsMember</xbrldi:explicitMember></segment></entity><period><startDate>2024-01-01</startDate><endDate>2024-12-31</endDate></period></context>
+<context id="c-176"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">us-gaap:OperatingSegmentsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">t:LatinAmericaBusinessSegmentMember</xbrldi:explicitMember></segment></entity><period><startDate>2024-01-01</startDate><endDate>2024-12-31</endDate></period></context>
+<context id="c-177"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">us-gaap:OperatingSegmentsMember</xbrldi:explicitMember></segment></entity><period><startDate>2024-01-01</startDate><endDate>2024-12-31</endDate></period></context>
+<context id="c-178"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">t:DTVRelatedRetainedCostsMember</xbrldi:explicitMember></segment></entity><period><startDate>2024-01-01</startDate><endDate>2024-12-31</endDate></period></context>
+<context id="c-179"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">t:ParentAdministrationSupportMember</xbrldi:explicitMember></segment></entity><period><startDate>2024-01-01</startDate><endDate>2024-12-31</endDate></period></context>
+<context id="c-180"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">t:SecuritizationFeesMember</xbrldi:explicitMember></segment></entity><period><startDate>2024-01-01</startDate><endDate>2024-12-31</endDate></period></context>
+<context id="c-181"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">t:ValuePortfolioMember</xbrldi:explicitMember></segment></entity><period><startDate>2024-01-01</startDate><endDate>2024-12-31</endDate></period></context>
+<context id="c-182"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="us-gaap:SubsegmentsConsolidationItemsAxis">us-gaap:CorporateNonSegmentMember</xbrldi:explicitMember></segment></entity><period><startDate>2024-01-01</startDate><endDate>2024-12-31</endDate></period></context>
+<context id="c-183"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="us-gaap:SubsegmentsConsolidationItemsAxis">t:SegmentReconcilingItemsCertainSignificantItemsMember</xbrldi:explicitMember></segment></entity><period><startDate>2024-01-01</startDate><endDate>2024-12-31</endDate></period></context>
+<context id="c-184"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">us-gaap:CorporateAndOtherMember</xbrldi:explicitMember></segment></entity><period><startDate>2024-01-01</startDate><endDate>2024-12-31</endDate></period></context>
+<context id="c-185"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">us-gaap:OperatingSegmentsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">t:CommunicationsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:SubsegmentsAxis">t:MobilityMember</xbrldi:explicitMember></segment></entity><period><startDate>2023-01-01</startDate><endDate>2023-12-31</endDate></period></context>
+<context id="c-186"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">us-gaap:OperatingSegmentsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">t:CommunicationsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:SubsegmentsAxis">t:BusinessWirelineMember</xbrldi:explicitMember></segment></entity><period><startDate>2023-01-01</startDate><endDate>2023-12-31</endDate></period></context>
+<context id="c-187"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">us-gaap:OperatingSegmentsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">t:CommunicationsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:SubsegmentsAxis">t:ConsumerWirelineMember</xbrldi:explicitMember></segment></entity><period><startDate>2023-01-01</startDate><endDate>2023-12-31</endDate></period></context>
+<context id="c-188"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">us-gaap:OperatingSegmentsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">t:CommunicationsMember</xbrldi:explicitMember></segment></entity><period><startDate>2023-01-01</startDate><endDate>2023-12-31</endDate></period></context>
+<context id="c-189"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">us-gaap:OperatingSegmentsMember</xbrldi:explicitMember><xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">t:LatinAmericaBusinessSegmentMember</xbrldi:explicitMember></segment></entity><period><startDate>2023-01-01</startDate><endDate>2023-12-31</endDate></period></context>
+<context id="c-190"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">us-gaap:OperatingSegmentsMember</xbrldi:explicitMember></segment></entity><period><startDate>2023-01-01</startDate><endDate>2023-12-31</endDate></period></context>
+<context id="c-191"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">t:DTVRelatedRetainedCostsMember</xbrldi:explicitMember></segment></entity><period><startDate>2023-01-01</startDate><endDate>2023-12-31</endDate></period></context>
+<context id="c-192"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">t:ParentAdministrationSupportMember</xbrldi:explicitMember></segment></entity><period><startDate>2023-01-01</startDate><endDate>2023-12-31</endDate></period></context>
+<context id="c-193"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">t:SecuritizationFeesMember</xbrldi:explicitMember></segment></entity><period><startDate>2023-01-01</startDate><endDate>2023-12-31</endDate></period></context>
+<context id="c-194"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">t:ValuePortfolioMember</xbrldi:explicitMember></segment></entity><period><startDate>2023-01-01</startDate><endDate>2023-12-31</endDate></period></context>
+<context id="c-195"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="us-gaap:SubsegmentsConsolidationItemsAxis">us-gaap:CorporateNonSegmentMember</xbrldi:explicitMember></segment></entity><period><startDate>2023-01-01</startDate><endDate>2023-12-31</endDate></period></context>
+<context id="c-196"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="us-gaap:SubsegmentsConsolidationItemsAxis">t:SegmentReconcilingItemsCertainSignificantItemsMember</xbrldi:explicitMember></segment></entity><period><startDate>2023-01-01</startDate><endDate>2023-12-31</endDate></period></context>
+<context id="c-197"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">us-gaap:CorporateAndOtherMember</xbrldi:explicitMember></segment></entity><period><startDate>2023-01-01</startDate><endDate>2023-12-31</endDate></period></context>
+<context id="c-198"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">t:CorporateAndReconcilingItemsMember</xbrldi:explicitMember></segment></entity><period><startDate>2025-01-01</startDate><endDate>2025-12-31</endDate></period></context>
+<context id="c-199"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">t:CorporateAndReconcilingItemsMember</xbrldi:explicitMember></segment></entity><period><startDate>2024-01-01</startDate><endDate>2024-12-31</endDate></period></context>
+<context id="c-200"><entity><identifier scheme="http://www.sec.gov/CIK">0000732717</identifier><segment><xbrldi:explicitMember dimension="srt:ConsolidationItemsAxis">t:CorporateAndReconcilingItemsMember</xbrldi:explicitMember></segment></entity><period><startDate>2023-01-01</startDate><endDate>2023-12-31</endDate></period></context>
+<us-gaap:Revenues contextRef="c-1" unitRef="usd">125648000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-47" unitRef="usd">122336000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-48" unitRef="usd">122428000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-1" unitRef="usd">24162000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:OperatingIncomeLoss contextRef="c-47" unitRef="usd">19049000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:OperatingIncomeLoss contextRef="c-48" unitRef="usd">23461000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-159" unitRef="usd">89482000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-159" unitRef="usd">27196000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-160" unitRef="usd">17231000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-160" unitRef="usd">-816000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-161" unitRef="usd">14183000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-161" unitRef="usd">1547000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-162" unitRef="usd">120896000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-162" unitRef="usd">27927000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-163" unitRef="usd">4379000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-163" unitRef="usd">145000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-164" unitRef="usd">125275000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-164" unitRef="usd">28072000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-165" unitRef="usd">0</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-165" unitRef="usd">-425000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-166" unitRef="usd">-1000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-166" unitRef="usd">-1756000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-167" unitRef="usd">115000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-167" unitRef="usd">-587000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-168" unitRef="usd">259000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-168" unitRef="usd">209000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-169" unitRef="usd">373000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-169" unitRef="usd">-2559000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-170" unitRef="usd">0</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-170" unitRef="usd">-1351000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-171" unitRef="usd">373000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-171" unitRef="usd">-3910000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-1" unitRef="usd">125648000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-1" unitRef="usd">24162000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-172" unitRef="usd">85255000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-172" unitRef="usd">26314000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-173" unitRef="usd">18819000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-173" unitRef="usd">-88000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-174" unitRef="usd">13578000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-174" unitRef="usd">869000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-175" unitRef="usd">117652000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-175" unitRef="usd">27095000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-176" unitRef="usd">4232000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-176" unitRef="usd">40000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-177" unitRef="usd">121884000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-177" unitRef="usd">27135000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-178" unitRef="usd">0</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-178" unitRef="usd">-879000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-179" unitRef="usd">-2000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-179" unitRef="usd">-1730000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-180" unitRef="usd">116000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-180" unitRef="usd">-512000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-181" unitRef="usd">338000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-181" unitRef="usd">219000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-182" unitRef="usd">452000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-182" unitRef="usd">-2902000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-183" unitRef="usd">0</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-183" unitRef="usd">-5184000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-184" unitRef="usd">452000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-184" unitRef="usd">-8086000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-47" unitRef="usd">122336000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-47" unitRef="usd">19049000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-185" unitRef="usd">83982000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-185" unitRef="usd">25861000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-186" unitRef="usd">20883000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-186" unitRef="usd">1289000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-187" unitRef="usd">13173000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-187" unitRef="usd">651000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-188" unitRef="usd">118038000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-188" unitRef="usd">27801000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-189" unitRef="usd">3932000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-189" unitRef="usd">-141000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-190" unitRef="usd">121970000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-190" unitRef="usd">27660000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-191" unitRef="usd">0</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-191" unitRef="usd">-1272000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-192" unitRef="usd">-7000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-192" unitRef="usd">-1429000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-193" unitRef="usd">85000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-193" unitRef="usd">-519000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-194" unitRef="usd">380000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-194" unitRef="usd">259000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-195" unitRef="usd">458000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-195" unitRef="usd">-2961000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-196" unitRef="usd">0</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-196" unitRef="usd">-1238000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-197" unitRef="usd">458000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-197" unitRef="usd">-4199000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-48" unitRef="usd">122428000000</us-gaap:Revenues>
+<us-gaap:OperatingIncomeLoss contextRef="c-48" unitRef="usd">23461000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:OperatingIncomeLoss contextRef="c-198" unitRef="usd">-2559000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:OperatingIncomeLoss contextRef="c-199" unitRef="usd">-2902000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:OperatingIncomeLoss contextRef="c-200" unitRef="usd">-2961000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:OperatingIncomeLoss contextRef="c-1" unitRef="usd">24162000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:OperatingIncomeLoss contextRef="c-47" unitRef="usd">19049000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:OperatingIncomeLoss contextRef="c-48" unitRef="usd">23461000000</us-gaap:OperatingIncomeLoss>
+<us-gaap:Revenues contextRef="c-1" unitRef="usd">125648000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-47" unitRef="usd">122336000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-48" unitRef="usd">122428000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-159" unitRef="usd">89482000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-160" unitRef="usd">17231000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-161" unitRef="usd">14183000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-163" unitRef="usd">4379000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-198" unitRef="usd">373000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-1" unitRef="usd">125648000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-172" unitRef="usd">85255000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-173" unitRef="usd">18819000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-174" unitRef="usd">13578000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-176" unitRef="usd">4232000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-199" unitRef="usd">452000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-47" unitRef="usd">122336000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-185" unitRef="usd">83982000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-186" unitRef="usd">20883000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-187" unitRef="usd">13173000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-189" unitRef="usd">3932000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-200" unitRef="usd">458000000</us-gaap:Revenues>
+<us-gaap:Revenues contextRef="c-48" unitRef="usd">122428000000</us-gaap:Revenues>
+</xbrl>

@@ -1,0 +1,55 @@
+package app.tryfolio.desktop
+
+import app.tryfolio.plattform.ZusatzVertrauen
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.security.MessageDigest
+
+// 0.86: Zwischenzertifikat nur fuer Hosts, die es nicht mitsenden (mcd.om). Netzfrei: das mitgelieferte Zertifikat und die Regeln,
+// wann es angehaengt wird.
+class ZusatzVertrauenTest {
+
+    private val z = ZusatzVertrauen.zertifikat(ZusatzVertrauen.DIGICERT_G2_TLS_2020_CA1)
+
+    @Test fun zertifikatIstDasOffizielleZwischenzertifikat() {
+        assertEquals("CN=DigiCert Global G2 TLS RSA SHA256 2020 CA1,O=DigiCert Inc,C=US", z.subjectX500Principal.name)
+        assertEquals("CN=DigiCert Global Root G2,OU=www.digicert.com,O=DigiCert Inc,C=US", z.issuerX500Principal.name)
+        assertTrue("Zwischenzertifikat, kein Blatt", z.basicConstraints >= 0)
+        val fp = MessageDigest.getInstance("SHA-256").digest(z.encoded).joinToString("") { "%02X".format(it) }
+        assertEquals("C8025F9FC65FDFC95B3CA8CC7867B9A587B5277973957917463FC813D0B625A9", fp)
+        z.checkValidity(java.util.Date(1_796_119_000_000L))
+    }
+
+    @Test fun sectigoZwischenzertifikatFuerDhaka() {
+        val r36 = ZusatzVertrauen.zertifikat(ZusatzVertrauen.SECTIGO_DV_R36)
+        assertEquals("CN=Sectigo Public Server Authentication CA DV R36,O=Sectigo Limited,C=GB", r36.subjectX500Principal.name)
+        assertTrue(r36.basicConstraints >= 0)
+        val fp = MessageDigest.getInstance("SHA-256").digest(r36.encoded).joinToString("") { "%02X".format(it) }
+        assertEquals("8C54C334B66BA4E426772AF4A3F9136C19A1AEC729FDB28C535C07A5A4EF22E0", fp)
+        assertNotNull(ZusatzVertrauen.zwischenFuer("old.dsebd.org"))
+        assertNull(ZusatzVertrauen.zwischenFuer("www.example.org"))
+    }
+
+    @Test fun nurDerHostUndSeineUnterdomainsBekommenEs() {
+        assertNotNull(ZusatzVertrauen.zwischenFuer("www.mcd.om"))
+        assertNotNull(ZusatzVertrauen.zwischenFuer("MCD.OM"))
+        assertNull(ZusatzVertrauen.zwischenFuer("evilmcd.om"))
+        assertNull(ZusatzVertrauen.zwischenFuer("mcd.om.example.org"))
+        assertNull(ZusatzVertrauen.zwischenFuer("www.sec.gov"))
+        assertNull(ZusatzVertrauen.zwischenFuer(null))
+    }
+
+    @Test fun anhaengenNurWennDerAusstellerPasst() {
+        // Eine Kette aus dem Zwischenzertifikat selbst (Aussteller: die Wurzel) bekommt nichts angehaengt
+        assertNull(ZusatzVertrauen.ergaenzt(arrayOf(z), "www.mcd.om"))
+        assertNull(ZusatzVertrauen.ergaenzt(emptyArray(), "www.mcd.om"))
+        // Fuer einen anderen Host nie
+        assertNull(ZusatzVertrauen.ergaenzt(arrayOf(z), "www.example.org"))
+        assertFalse(ZusatzVertrauen.ZWISCHEN.isEmpty())
+    }
+}

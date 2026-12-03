@@ -1,0 +1,158 @@
+package app.tryfolio.plattform
+
+import okhttp3.OkHttpClient
+import java.io.ByteArrayInputStream
+import java.net.Socket
+import java.security.KeyStore
+import java.security.cert.CertificateException
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLEngine
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.TrustManager
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509ExtendedTrustManager
+
+// Hosts, die ihr Zwischenzertifikat nicht mitsenden (mcd.om, Boerse Maskat: nur das Serverzertifikat, Aussteller DigiCert Global G2
+// TLS RSA SHA256 2020 CA1). Java baut die Kette nicht selbst aus der Adresse im Zertifikat. Fuer diese Hosts haengt die App das
+// offizielle Zwischenzertifikat an, wenn die normale Pruefung scheitert; geprueft wird dann die ganze Kette bis zur Systemwurzel
+// (DigiCert Global Root G2), samt Ablauf. Der Hostname bleibt Sache der Verbindung, alle anderen Hosts pruefen unveraendert.
+// Android macht dasselbe ueber res/xml/network_security_config.xml.
+internal object ZusatzVertrauen {
+
+    // SHA-256 C8025F9F C65FDFC9 5B3CA8CC 7867B9A5 87B52779 73957917 463FC813 D0B625A9, gueltig bis 29.03.2031
+    internal const val DIGICERT_G2_TLS_2020_CA1: String =
+        "-----BEGIN CERTIFICATE-----\n" +
+        "MIIEyDCCA7CgAwIBAgIQDPW9BitWAvR6uFAsI8zwZjANBgkqhkiG9w0BAQsFADBh\n" +
+        "MQswCQYDVQQGEwJVUzEVMBMGA1UEChMMRGlnaUNlcnQgSW5jMRkwFwYDVQQLExB3\n" +
+        "d3cuZGlnaWNlcnQuY29tMSAwHgYDVQQDExdEaWdpQ2VydCBHbG9iYWwgUm9vdCBH\n" +
+        "MjAeFw0yMTAzMzAwMDAwMDBaFw0zMTAzMjkyMzU5NTlaMFkxCzAJBgNVBAYTAlVT\n" +
+        "MRUwEwYDVQQKEwxEaWdpQ2VydCBJbmMxMzAxBgNVBAMTKkRpZ2lDZXJ0IEdsb2Jh\n" +
+        "bCBHMiBUTFMgUlNBIFNIQTI1NiAyMDIwIENBMTCCASIwDQYJKoZIhvcNAQEBBQAD\n" +
+        "ggEPADCCAQoCggEBAMz3EGJPprtjb+2QUlbFbSd7ehJWivH0+dbn4Y+9lavyYEEV\n" +
+        "cNsSAPonCrVXOFt9slGTcZUOakGUWzUb+nv6u8W+JDD+Vu/E832X4xT1FE3LpxDy\n" +
+        "FuqrIvAxIhFhaZAmunjZlx/jfWardUSVc8is/+9dCopZQ+GssjoP80j812s3wWPc\n" +
+        "3kbW20X+fSP9kOhRBx5Ro1/tSUZUfyyIxfQTnJcVPAPooTncaQwywa8WV0yUR0J8\n" +
+        "osicfebUTVSvQpmowQTCd5zWSOTOEeAqgJnwQ3DPP3Zr0UxJqyRewg2C/Uaoq2yT\n" +
+        "zGJSQnWS+Jr6Xl6ysGHlHx+5fwmY6D36g39HaaECAwEAAaOCAYIwggF+MBIGA1Ud\n" +
+        "EwEB/wQIMAYBAf8CAQAwHQYDVR0OBBYEFHSFgMBmx9833s+9KTeqAx2+7c0XMB8G\n" +
+        "A1UdIwQYMBaAFE4iVCAYlebjbuYP+vq5Eu0GF485MA4GA1UdDwEB/wQEAwIBhjAd\n" +
+        "BgNVHSUEFjAUBggrBgEFBQcDAQYIKwYBBQUHAwIwdgYIKwYBBQUHAQEEajBoMCQG\n" +
+        "CCsGAQUFBzABhhhodHRwOi8vb2NzcC5kaWdpY2VydC5jb20wQAYIKwYBBQUHMAKG\n" +
+        "NGh0dHA6Ly9jYWNlcnRzLmRpZ2ljZXJ0LmNvbS9EaWdpQ2VydEdsb2JhbFJvb3RH\n" +
+        "Mi5jcnQwQgYDVR0fBDswOTA3oDWgM4YxaHR0cDovL2NybDMuZGlnaWNlcnQuY29t\n" +
+        "L0RpZ2lDZXJ0R2xvYmFsUm9vdEcyLmNybDA9BgNVHSAENjA0MAsGCWCGSAGG/WwC\n" +
+        "ATAHBgVngQwBATAIBgZngQwBAgEwCAYGZ4EMAQICMAgGBmeBDAECAzANBgkqhkiG\n" +
+        "9w0BAQsFAAOCAQEAkPFwyyiXaZd8dP3A+iZ7U6utzWX9upwGnIrXWkOH7U1MVl+t\n" +
+        "wcW1BSAuWdH/SvWgKtiwla3JLko716f2b4gp/DA/JIS7w7d7kwcsr4drdjPtAFVS\n" +
+        "slme5LnQ89/nD/7d+MS5EHKBCQRfz5eeLjJ1js+aWNJXMX43AYGyZm0pGrFmCW3R\n" +
+        "bpD0ufovARTFXFZkAdl9h6g4U5+LXUZtXMYnhIHUfoyMo5tS58aI7Dd8KvvwVVo4\n" +
+        "chDYABPPTHPbqjc1qCmBaZx2vN4Ye5DUys/vZwP9BFohFrH/6j/f3IL16/RZkiMN\n" +
+        "JCqVJUzKoZHm1Lesh3Sz8W2jmdv51b2EQJ8HmA==\n" +
+        "-----END CERTIFICATE-----\n"
+
+    // dsebd.org (alter Auftritt der Boerse Dhaka): Aussteller Sectigo Public Server Authentication CA DV R36, das der Server nicht mitsendet.
+    // SHA-256 8C54C334 B66BA4E4 26772AF4 A3F9136C 19A1AEC7 29FDB28C 535C07A5 A4EF22E0, gueltig bis 21.03.2036
+    internal const val SECTIGO_DV_R36: String =
+        "-----BEGIN CERTIFICATE-----\n" +
+        "MIIGTDCCBDSgAwIBAgIQOXpmzCdWNi4NqofKbqvjsTANBgkqhkiG9w0BAQwFADBf\n" +
+        "MQswCQYDVQQGEwJHQjEYMBYGA1UEChMPU2VjdGlnbyBMaW1pdGVkMTYwNAYDVQQD\n" +
+        "Ey1TZWN0aWdvIFB1YmxpYyBTZXJ2ZXIgQXV0aGVudGljYXRpb24gUm9vdCBSNDYw\n" +
+        "HhcNMjEwMzIyMDAwMDAwWhcNMzYwMzIxMjM1OTU5WjBgMQswCQYDVQQGEwJHQjEY\n" +
+        "MBYGA1UEChMPU2VjdGlnbyBMaW1pdGVkMTcwNQYDVQQDEy5TZWN0aWdvIFB1Ymxp\n" +
+        "YyBTZXJ2ZXIgQXV0aGVudGljYXRpb24gQ0EgRFYgUjM2MIIBojANBgkqhkiG9w0B\n" +
+        "AQEFAAOCAY8AMIIBigKCAYEAljZf2HIz7+SPUPQCQObZYcrxLTHYdf1ZtMRe7Yeq\n" +
+        "RPSwygz16qJ9cAWtWNTcuICc++p8Dct7zNGxCpqmEtqifO7NvuB5dEVexXn9RFFH\n" +
+        "12Hm+NtPRQgXIFjx6MSJcNWuVO3XGE57L1mHlcQYj+g4hny90aFh2SCZCDEVkAja\n" +
+        "EMMfYPKuCjHuuF+bzHFb/9gV8P9+ekcHENF2nR1efGWSKwnfG5RawlkaQDpRtZTm\n" +
+        "M64TIsv/r7cyFO4nSjs1jLdXYdz5q3a4L0NoabZfbdxVb+CUEHfB0bpulZQtH1Rv\n" +
+        "38e/lIdP7OTTIlZh6OYL6NhxP8So0/sht/4J9mqIGxRFc0/pC8suja+wcIUna0HB\n" +
+        "pXKfXTKpzgis+zmXDL06ASJf5E4A2/m+Hp6b84sfPAwQ766rI65mh50S0Di9E3Pn\n" +
+        "2WcaJc+PILsBmYpgtmgWTR9eV9otfKRUBfzHUHcVgarub/XluEpRlTtZudU5xbFN\n" +
+        "xx/DgMrXLUAPaI60fZ6wA+PTAgMBAAGjggGBMIIBfTAfBgNVHSMEGDAWgBRWc1hk\n" +
+        "lfmSGrASKgRieaFAFYghSTAdBgNVHQ4EFgQUaMASFhgOr872h6YyV6NGUV3LBycw\n" +
+        "DgYDVR0PAQH/BAQDAgGGMBIGA1UdEwEB/wQIMAYBAf8CAQAwHQYDVR0lBBYwFAYI\n" +
+        "KwYBBQUHAwEGCCsGAQUFBwMCMBsGA1UdIAQUMBIwBgYEVR0gADAIBgZngQwBAgEw\n" +
+        "VAYDVR0fBE0wSzBJoEegRYZDaHR0cDovL2NybC5zZWN0aWdvLmNvbS9TZWN0aWdv\n" +
+        "UHVibGljU2VydmVyQXV0aGVudGljYXRpb25Sb290UjQ2LmNybDCBhAYIKwYBBQUH\n" +
+        "AQEEeDB2ME8GCCsGAQUFBzAChkNodHRwOi8vY3J0LnNlY3RpZ28uY29tL1NlY3Rp\n" +
+        "Z29QdWJsaWNTZXJ2ZXJBdXRoZW50aWNhdGlvblJvb3RSNDYucDdjMCMGCCsGAQUF\n" +
+        "BzABhhdodHRwOi8vb2NzcC5zZWN0aWdvLmNvbTANBgkqhkiG9w0BAQwFAAOCAgEA\n" +
+        "YtOC9Fy+TqECFw40IospI92kLGgoSZGPOSQXMBqmsGWZUQ7rux7cj1du6d9rD6C8\n" +
+        "ze1B2eQjkrGkIL/OF1s7vSmgYVafsRoZd/IHUrkoQvX8FZwUsmPu7amgBfaY3g+d\n" +
+        "q1x0jNGKb6I6Bzdl6LgMD9qxp+3i7GQOnd9J8LFSietY6Z4jUBzVoOoz8iAU84OF\n" +
+        "h2HhAuiPw1ai0VnY38RTI+8kepGWVfGxfBWzwH9uIjeooIeaosVFvE8cmYUB4TSH\n" +
+        "5dUyD0jHct2+8ceKEtIoFU/FfHq/mDaVnvcDCZXtIgitdMFQdMZaVehmObyhRdDD\n" +
+        "4NQCs0gaI9AAgFj4L9QtkARzhQLNyRf87Kln+YU0lgCGr9HLg3rGO8q+Y4ppLsOd\n" +
+        "unQZ6ZxPNGIfOApbPVf5hCe58EZwiWdHIMn9lPP6+F404y8NNugbQixBber+x536\n" +
+        "WrZhFZLjEkhp7fFXf9r32rNPfb74X/U90Bdy4lzp3+X1ukh1BuMxA/EEhDoTOS3l\n" +
+        "7ABvc7BYSQubQ2490OcdkIzUh3ZwDrakMVrbaTxUM2p24N6dB+ns2zptWCva6jzW\n" +
+        "r8IWKIMxzxLPv5Kt3ePKcUdvkBU/smqujSczTzzSjIoR5QqQA6lN1ZRSnuHIWCvh\n" +
+        "JEltkYnTAH41QJ6SAWO66GrrUESwN/cgZzL4JLEqz1Y=\n" +
+        "-----END CERTIFICATE-----\n"
+
+    // Host-Endung und das Zwischenzertifikat dazu
+    internal val ZWISCHEN: Map<String, String> = mapOf("mcd.om" to DIGICERT_G2_TLS_2020_CA1, "dsebd.org" to SECTIGO_DV_R36)
+
+    internal fun zertifikat(pem: String): X509Certificate =
+        CertificateFactory.getInstance("X.509").generateCertificate(ByteArrayInputStream(pem.toByteArray(Charsets.US_ASCII))) as X509Certificate
+
+    private val geparst: Map<String, X509Certificate> by lazy { ZWISCHEN.mapValues { zertifikat(it.value) } }
+
+    // Zwischenzertifikat fuer den Host, wenn er eines bekommt
+    internal fun zwischenFuer(host: String?): X509Certificate? {
+        val h = host?.lowercase()?.trimEnd('.') ?: return null
+        return geparst.entries.firstOrNull { (e, _) -> h == e || h.endsWith(".$e") }?.value
+    }
+
+    // Kette mit eingefuegtem Zwischenzertifikat hinter dem Zertifikat, das es ausgestellt hat; null, wenn der Host keines bekommt,
+    // die Kette es schon enthaelt oder kein Zertifikat der Kette von ihm ausgestellt ist
+    internal fun ergaenzt(kette: Array<X509Certificate>, host: String?): Array<X509Certificate>? {
+        val z = zwischenFuer(host) ?: return null
+        if (kette.isEmpty() || kette.any { it.subjectX500Principal == z.subjectX500Principal }) return null
+        val i = kette.indexOfFirst { it.issuerX500Principal == z.subjectX500Principal }
+        if (i < 0) return null
+        return kette.take(i + 1).toTypedArray() + z + kette.drop(i + 1).toTypedArray()
+    }
+
+    fun anwenden(b: OkHttpClient.Builder): OkHttpClient.Builder = runCatching {
+        val fabrik = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).also { it.init(null as KeyStore?) }
+        val standard = fabrik.trustManagers.filterIsInstance<X509ExtendedTrustManager>().firstOrNull() ?: return b
+        val manager = Ergaenzend(standard)
+        val kontext = SSLContext.getInstance("TLS").also { it.init(null, arrayOf<TrustManager>(manager), null) }
+        b.sslSocketFactory(kontext.socketFactory, manager)
+    }.getOrDefault(b)
+
+    // Prueft wie der Standard; scheitert das bei einem Host mit bekanntem Zwischenzertifikat, noch einmal mit angehaengtem
+    // Zwischenzertifikat und denselben Systemwurzeln.
+    private class Ergaenzend(private val standard: X509ExtendedTrustManager) : X509ExtendedTrustManager() {
+        override fun getAcceptedIssuers(): Array<X509Certificate> = standard.acceptedIssuers
+
+        override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = standard.checkClientTrusted(chain, authType)
+        override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String, socket: Socket?) = standard.checkClientTrusted(chain, authType, socket)
+        override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String, engine: SSLEngine?) = standard.checkClientTrusted(chain, authType, engine)
+
+        override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) = standard.checkServerTrusted(chain, authType)
+
+        override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String, socket: Socket?) {
+            try {
+                standard.checkServerTrusted(chain, authType, socket)
+            } catch (e: CertificateException) {
+                val host = (socket as? SSLSocket)?.let { s -> runCatching { s.handshakeSession?.peerHost }.getOrNull() }
+                val neu = ergaenzt(chain, host) ?: throw e
+                standard.checkServerTrusted(neu, authType, socket)
+            }
+        }
+
+        override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String, engine: SSLEngine?) {
+            try {
+                standard.checkServerTrusted(chain, authType, engine)
+            } catch (e: CertificateException) {
+                val host = runCatching { engine?.handshakeSession?.peerHost }.getOrNull()
+                val neu = ergaenzt(chain, host) ?: throw e
+                standard.checkServerTrusted(neu, authType, engine)
+            }
+        }
+    }
+}

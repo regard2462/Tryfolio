@@ -1,0 +1,7 @@
+Name;ISIN;Country;Currency;Exchange;Type of Security;Rating;Primary Listing;Industry Classification;Weighting
+Apple Inc.;US0378331005;United States;USD;NASDAQ;Equity;-;NASDAQ;Information Technology;0,0512
+Microsoft Corp.;US5949181045;United States;USD;NASDAQ;Equity;-;NASDAQ;Information Technology;0,0463
+Nestle SA;CH0038863350;Switzerland;CHF;SIX;Equity;-;SIX;Consumer Staples;0,0098
+SAP SE;DE0007164600;Germany;EUR;Xetra;Equity;-;Xetra;Information Technology;0,0121
+Ungueltige ISIN AG;DE000FALSCH12;Germany;EUR;Xetra;Equity;-;Xetra;Utilities;0,0010
+ASML Holding NV;NL0010273215;Netherlands;EUR;Euronext;Equity;-;Euronext;Information Technology;0,0172

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ns1:informationTable xmlns:ns1="http://www.sec.gov/edgar/document/thirteenf/informationtable">
+  <ns1:infoTable>
+    <ns1:nameOfIssuer>EXAMPLE ALPHA CORP</ns1:nameOfIssuer>
+    <ns1:cusip>111111111</ns1:cusip>
+    <ns1:value>6000</ns1:value>
+    <ns1:shrsOrPrnAmt><ns1:sshPrnamt>60000</ns1:sshPrnamt><ns1:sshPrnamtType>SH</ns1:sshPrnamtType></ns1:shrsOrPrnAmt>
+  </ns1:infoTable>
+  <ns1:infoTable>
+    <ns1:nameOfIssuer>BETA &amp; SONS INC</ns1:nameOfIssuer>
+    <ns1:cusip>222222222</ns1:cusip>
+    <ns1:value>2500</ns1:value>
+    <ns1:shrsOrPrnAmt><ns1:sshPrnamt>25000</ns1:sshPrnamt><ns1:sshPrnamtType>SH</ns1:sshPrnamtType></ns1:shrsOrPrnAmt>
+  </ns1:infoTable>
+  <ns1:infoTable>
+    <ns1:nameOfIssuer>EPSILON LTD</ns1:nameOfIssuer>
+    <ns1:cusip>555555555</ns1:cusip>
+    <ns1:value>100</ns1:value>
+    <ns1:shrsOrPrnAmt><ns1:sshPrnamt>1000</ns1:sshPrnamt><ns1:sshPrnamtType>SH</ns1:sshPrnamtType></ns1:shrsOrPrnAmt>
+  </ns1:infoTable>
+  <ns1:infoTable>
+    <ns1:nameOfIssuer>THETA PLC</ns1:nameOfIssuer>
+    <ns1:cusip>666666666</ns1:cusip>
+    <ns1:value>50</ns1:value>
+    <ns1:shrsOrPrnAmt><ns1:sshPrnamt>500</ns1:sshPrnamt><ns1:sshPrnamtType>SH</ns1:sshPrnamtType></ns1:shrsOrPrnAmt>
+  </ns1:infoTable>
+</ns1:informationTable>

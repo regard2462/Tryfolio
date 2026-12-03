@@ -1,0 +1,32 @@
+[
+ {
+  "date": "2025-12-31",
+  "symbol": "SAP.DE",
+  "reportedCurrency": "EUR",
+  "period": "FY",
+  "totalAssets": 68000000000.0,
+  "totalDebt": 8000000000.0,
+  "totalStockholdersEquity": 40000000000.0,
+  "cashAndCashEquivalents": 9800000000.0
+ },
+ {
+  "date": "2024-12-31",
+  "symbol": "SAP.DE",
+  "reportedCurrency": "EUR",
+  "period": "FY",
+  "totalAssets": 65000000000.0,
+  "totalDebt": 8500000000.0,
+  "totalStockholdersEquity": 36000000000.0,
+  "cashAndCashEquivalents": 9400000000.0
+ },
+ {
+  "date": "2023-12-31",
+  "symbol": "SAP.DE",
+  "reportedCurrency": "EUR",
+  "period": "FY",
+  "totalAssets": 62000000000.0,
+  "totalDebt": 9000000000.0,
+  "totalStockholdersEquity": 34000000000.0,
+  "cashAndCashEquivalents": 9100000000.0
+ }
+]
