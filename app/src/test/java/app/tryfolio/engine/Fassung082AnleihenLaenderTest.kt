@@ -1,0 +1,152 @@
+package app.tryfolio.engine
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.YearMonth
+
+// Weitere Staaten bei den Anleihen (0.82): Parser je Quelle mit kleinen Proben, Monatswert, Waehrung, Alter der Kurve.
+class Fassung082AnleihenLaenderTest {
+
+    private fun tag(j: Int, m: Int, d: Int) = LocalDate.of(j, m, d).toEpochDay()
+
+    @Test fun bankOfEnglandCsv() {
+        val csv = "DATE,IUDSNPY,IUDMNPY,IUDLNPY\n17 Nov 2026,4.9100,5.2500,5.5400\n18 Nov 2026,4.9244,5.268,5.5624\n"
+        val k = Marktkurven.boeKurven(csv)
+        assertEquals(2, k.size)
+        assertEquals(tag(2026, 11, 18), k.last().tag)
+        assertEquals(listOf(5 * 365, 10 * 365, 20 * 365), k.last().punkte.map { it.tage })
+        assertEquals(5.268, k.last().wert(3650)!!, 1e-9)
+        assertTrue(Marktkurven.boeAdresse(LocalDate.of(2026, 1, 5)).contains("Datefrom=05/Jan/2026"))
+        assertTrue(Marktkurven.boeKurven("<html>blocked</html>").isEmpty())
+    }
+
+    @Test fun bankOfCanadaJsonEgalWelcheReihenfolge() {
+        val json = """{"observations":[
+            {"d":"2026-11-19","BD.CDN.2YR.DQ.YLD":{"v":"3.31"},"BD.CDN.10YR.DQ.YLD":{"v":"3.83"},"BD.CDN.LONG.DQ.YLD":{"v":"4.15"},"BD.CDN.RRB.DQ.YLD":{"v":"2.00"}},
+            {"d":"2026-11-17","BD.CDN.2YR.DQ.YLD":{"v":"3.30"},"BD.CDN.3YR.DQ.YLD":{"v":"3.40"},"BD.CDN.5YR.DQ.YLD":{"v":"3.53"},"BD.CDN.7YR.DQ.YLD":{"v":"3.62"},"BD.CDN.10YR.DQ.YLD":{"v":"3.81"}}]}"""
+        val k = Marktkurven.bocKurven(json)
+        assertEquals(listOf(tag(2026, 11, 17), tag(2026, 11, 19)), k.map { it.tag })
+        assertEquals(5, k.first().punkte.size)
+        assertEquals(listOf(2 * 365, 10 * 365), k.last().punkte.map { it.tage })
+        assertEquals(3.83, Marktkurven.heuteVergleich(k)!!.heute.wert(3650)!!, 1e-9)
+        assertTrue(Marktkurven.bocKurven("kein json").isEmpty())
+    }
+
+    @Test fun japanCsvMitStrichUndHinweis() {
+        val csv = "Interest Rate (November 2026),,,,,(Unit : %)\nDate,1Y,2Y,5Y,10Y,40Y\n2026/11/2,1.671,1.88,2.243,2.817,-\n2026/11/19,1.659,1.853,2.235,2.87,4.092\n,,,,,\n\"  If you cannot download the latest csv data\",,,,,\n"
+        val k = Marktkurven.jpKurven(csv)
+        assertEquals(2, k.size)
+        assertEquals(4, k.first().punkte.size)
+        assertEquals(tag(2026, 11, 19), k.last().tag)
+        assertEquals(2.87, k.last().wert(3650)!!, 1e-9)
+        assertEquals(5, k.last().punkte.size)
+        // Am Monatsanfang ohne Zeilen: keine Kurve
+        assertTrue(Marktkurven.jpKurven("Interest Rate (December 2026),,,\nDate,1Y,2Y\n").isEmpty())
+    }
+
+    @Test fun norgesBankCsv() {
+        val csv = "STRUCTURE,STRUCTURE_ID,ACTION,FREQ:Frequency,TENOR:Tenor,INSTRUMENT_TYPE:Instrument Type,TIME_PERIOD:Time Period,OBS_VALUE:Observation Value,DECIMALS:Decimals\n" +
+            "dataflow,NB:GOVT_GENERIC_RATES(1.0): Generic interest rates,I,B: Business,10Y: 10 years,GBON: Government bonds,2026-11-19,4.323,3: Three\n" +
+            "dataflow,NB:GOVT_GENERIC_RATES(1.0): Generic interest rates,I,B: Business,5Y: 5 years,GBON: Government bonds,2026-11-19,4.446,3: Three\n" +
+            "dataflow,NB:GOVT_GENERIC_RATES(1.0): Generic interest rates,I,B: Business,5Y: 5 years,GBON: Government bonds,2026-11-18,4.466,3: Three\n"
+        val k = Marktkurven.noKurven(csv)
+        assertEquals(2, k.size)
+        assertEquals(listOf(5 * 365, 10 * 365), k.last().punkte.map { it.tage })
+        assertEquals(1, k.first().punkte.size)
+        assertEquals(tag(2026, 11, 19), Marktkurven.heuteVergleich(k)!!.heute.tag)
+    }
+
+    @Test fun monatswertDerEzbAlsEinePunktKurve() {
+        val csv = "KEY,FREQ,REF_AREA,IR_TYPE,TR_TYPE,MATURITY_CAT,BS_COUNT_SECTOR,CURRENCY_TRANS,IR_BUS_COV,IR_FV_TYPE,TIME_PERIOD,OBS_VALUE\n" +
+            "IRS.M.FR.L.L40.CI.0000.EUR.N.Z,M,FR,L,L40,CI,0000,EUR,N,Z,2026-10,4.89\n" +
+            "IRS.M.PL.L.L40.CI.0000.PLN.N.Z,M,PL,L,L40,CI,0000,PLN,N,Z,2026-10,6.32\n"
+        val l = LaenderMarkt.ezbLesen(csv)
+        val fr = Marktkurven.monatsKurve(l["FR"]!!)!!
+        assertEquals(tag(2026, 10, 1), fr.heute.tag)
+        assertEquals(listOf(3650), fr.heute.punkte.map { it.tage })
+        assertEquals(6.32, Marktkurven.monatsKurve(l["PL"]!!)!!.heute.wert(3650)!!, 1e-9)
+        assertNull(Marktkurven.monatsKurve(LaenderMarkt.Rendite(null, 3.0)))
+        assertNotNull(Marktkurven.monatsKurve(LaenderMarkt.Rendite(YearMonth.of(2026, 10), 3.0)))
+    }
+
+    @Test fun alteDateiOhneLaenderLiestWeiter() {
+        val alt = """{"abgerufen":5,"usa":{"heute":{"tag":1,"punkte":[{"tage":365,"wert":3.0},{"tage":3650,"wert":4.0}]}}}"""
+        val z = Marktkurven.lesen(alt)!!
+        assertEquals(5L, z.abgerufen)
+        assertTrue(z.laender.isEmpty())
+        val neu = Marktkurven.Zinskurven(1, laender = mapOf("GB" to Marktkurven.heuteVergleich(Marktkurven.boeKurven("DATE,IUDSNPY,IUDMNPY\n18 Nov 2026,4.9,5.2"))!!))
+        assertEquals(neu, Marktkurven.lesen(Marktkurven.schreiben(neu)))
+    }
+
+    private fun zinsen(heute: LocalDate) = Marktkurven.Zinskurven(
+        laender = mapOf(
+            "GB" to Marktkurven.Vergleich(Marktkurven.Kurve(heute.toEpochDay(), listOf(Marktkurven.Punkt(5 * 365, 4.5), Marktkurven.Punkt(10 * 365, 5.0), Marktkurven.Punkt(20 * 365, 5.5)))),
+            "JP" to Marktkurven.Vergleich(Marktkurven.Kurve(heute.toEpochDay() - 30, listOf(Marktkurven.Punkt(2 * 365, 1.8), Marktkurven.Punkt(10 * 365, 2.8)))),
+            "FR" to Marktkurven.monatsKurve(LaenderMarkt.Rendite(YearMonth.from(heute).minusMonths(1), 4.0))!!,
+            "JP2" to Marktkurven.Vergleich(Marktkurven.Kurve(0, listOf(Marktkurven.Punkt(365, 1.0)))),
+        ),
+    )
+
+    @Test fun kursInFremdwaehrungUndAlterDerKurve() {
+        val heute = LocalDate.of(2026, 11, 23)
+        val z = zinsen(heute)
+        val fx = mapOf("USD" to 1.1, "GBP" to 0.86)
+        val gb = Anleihen.neu(Anleihen.Aussteller.GB, 10, heute, 5.0)
+        val q = Anleihen.quote(gb, heute, z, fx, 0L)!!
+        assertEquals("GBP", q.nativeCurrency)
+        // Kupon gleich Rendite: Kurs 100 vom Nennwert 1.000 Pfund, in Euro durch 0,86
+        assertEquals(1000.0 / 0.86, q.price, 0.5)
+        // Ohne Pfundkurs kein Kurs
+        assertNull(Anleihen.quote(gb, heute, z, mapOf("USD" to 1.1), 0L))
+        // Japan: Tageskurve 30 Tage alt, also fehlend
+        assertNull(Anleihen.kurve(z, Anleihen.Aussteller.JP, heute.toEpochDay()))
+        assertNotNull(Anleihen.kurve(z, Anleihen.Aussteller.JP))
+        // Monatswert vom Vormonat gilt
+        assertNotNull(Anleihen.kurve(z, Anleihen.Aussteller.FR, heute.toEpochDay()))
+        // Yen: Nennwert hunderttausend
+        assertEquals(100_000.0, Anleihen.Aussteller.JP.nennwert, 0.0)
+    }
+
+    @Test fun angebotNurMitKurveUndMonatswertNurZehnJahre() {
+        val heute = LocalDate.of(2026, 11, 23)
+        val angebot = Anleihen.angebot(zinsen(heute), heute)
+        val codes = angebot.map { it.anleihe.aussteller.code }.toSet()
+        assertEquals(setOf("GB", "FR"), codes)
+        assertEquals(listOf(5, 10, 20), angebot.filter { it.anleihe.aussteller.code == "GB" }.map { it.anleihe.laufzeit })
+        assertEquals(listOf(10), angebot.filter { it.anleihe.aussteller.code == "FR" }.map { it.anleihe.laufzeit })
+        // Flache Kurve: Rendite des Monatswerts
+        assertEquals(4.0, angebot.single { it.anleihe.aussteller.code == "FR" }.rendite, 1e-9)
+    }
+
+    @Test fun nameGruppeUndKennungDerNeuenAussteller() {
+        val heute = LocalDate.of(2026, 11, 23)
+        val fr = Anleihen.neu(Anleihen.Aussteller.FR, 10, heute, 4.0)
+        assertEquals(fr, Anleihen.parse(fr.id))
+        assertTrue(Anleihen.anzeigeName(fr, true).startsWith("Staatsanleihe Frankreich 10 Jahre 4,"))
+        assertTrue(Anleihen.anzeigeName(fr, false).startsWith("France government bond 10 years 4."))
+        assertNull(Anleihen.parse("BOND:FR:5:20261123:4000"))
+        assertEquals("BOND_MONAT", Anleihen.Aussteller.FR.gruppe)
+        assertEquals("BOND_GB", Anleihen.Aussteller.GB.gruppe)
+        assertEquals("Frankreich", app.tryfolio.i18n.AnleihenTexte.gruppe(true, "BOND_FR"))
+        assertEquals("Weitere Länder", app.tryfolio.i18n.AnleihenTexte.gruppe(true, Anleihen.GRUPPE_MONAT))
+        // Jeder Aussteller mit Kennung gehoert zu einer Pille und hat Art- und Kurventext in beiden Sprachen
+        for (a in Anleihen.Aussteller.entries) {
+            assertTrue(a.code, a.land.length == 2)
+            for (d in listOf(true, false)) {
+                assertTrue(a.code, app.tryfolio.i18n.AnleihenTexte.art(d, a).isNotEmpty())
+                assertTrue(a.code, app.tryfolio.i18n.AnleihenTexte.kurve(d, a).isNotEmpty())
+                assertTrue(a.code, a.name(d).isNotEmpty() && a.landName(d).isNotEmpty())
+            }
+        }
+    }
+
+    @Test fun anleihenFrageKenntNeueLaender() {
+        assertEquals(setOf("CA"), Runde2Logik.anleiheFrage("Kanada Anleihe")!!.aussteller)
+        assertEquals(setOf("GB"), Runde2Logik.anleiheFrage("gilt 10y")!!.aussteller)
+        assertEquals(setOf("FR"), Runde2Logik.anleiheFrage("france bond")!!.aussteller)
+    }
+}

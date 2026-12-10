@@ -1,0 +1,243 @@
+package app.tryfolio.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import app.tryfolio.ui.umbruch.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import app.tryfolio.data.Lang
+import app.tryfolio.data.TaxState
+import app.tryfolio.engine.Derivatives
+import app.tryfolio.engine.Regionen
+import app.tryfolio.engine.Steuerland
+import app.tryfolio.i18n.I18n
+import app.tryfolio.i18n.SteuerTexte
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.round
+
+// Steuer des Wohnsitzlandes (0.80): Werte des Landes, eigener Satz und Quellen auf der Steuerseite, Kurzfassung fuer das Profil.
+// Deutschland behaelt seine Steuerseite mit Freistellungsauftrag und Toepfen (TaxScreen).
+
+private fun deutsch() = I18n.lang == Lang.DE
+private fun t(key: String, vararg w: String) = SteuerTexte.text(deutsch(), key, *w)
+
+// Satz mit so vielen Nachkommastellen wie noetig, hoechstens drei: 27,5 %, 20 %, 20,315 %
+internal fun satzText(prozent: Double): String {
+    for (d in 0..2) {
+        val f = 10.0.pow(d)
+        if (abs(prozent * f - round(prozent * f)) < 1e-6) return Fmt.pct(prozent, d)
+    }
+    return Fmt.pct(prozent, 3)
+}
+
+// Regel des Landes aus den Einstellungen (Land, eigener Satz); ohne Land Deutschland.
+internal fun steuerRegel(land: String, eigenerSatz: Double): Steuerland.Regel =
+    Steuerland.regel(land.ifBlank { Regionen.DE.code }, eigenerSatz.takeIf { it >= 0.0 })
+
+private fun satzOderFrei(prozent: Double) = if (prozent <= 0.0) t("frei") else satzText(prozent)
+
+// Eine Zeile fuers Profil: Kernaussage der Steuer des Landes, etwa „KESt 27,5 %“ oder „Kursgewinne 0 %, Dividenden 30 %“.
+internal fun steuerKurztext(r: Steuerland.Regel): String {
+    val k = r.kursSatz * 100.0
+    val e = r.ertragSatz * 100.0
+    return if (abs(k - e) < 1e-9) t("profil.gleich", r.begriff.ifBlank { t("begriff") }, satzText(k)) else t("profil.getrennt", satzText(k), satzText(e))
+}
+
+// Hinweis des Verkauf-Werkzeugs und der Dividendenvorschau: Deutschland mit Freistellungsauftrag, sonst Steuer des Landes
+internal fun verkaufNotiz(): String =
+    if (Steuerland.aktiv().istDe) app.tryfolio.i18n.S.toolSellNote else t("verkauf.note")
+
+internal fun dividendenNotiz(): String {
+    val s = app.tryfolio.i18n.S.ptDivNote
+    return if (Steuerland.aktiv().istDe) s else s.substringBeforeLast(". ") + ". " + t("div.land")
+}
+
+private fun quellenName(url: String): String = url.substringAfter("://").removePrefix("www.").substringBefore("/")
+
+private fun datumText(iso: String): String {
+    val teile = iso.split("-")
+    return if (teile.size == 3 && deutsch()) "${teile[2]}.${teile[1]}.${teile[0]}" else iso
+}
+
+// Quellen des Landes für den Anhang am Seitenende; zwei Links derselben Seite werden durchnummeriert.
+internal fun steuerQuellen(r: Steuerland.Regel): List<QuelleLink> {
+    val namen = r.e.quelle.map(::quellenName)
+    return r.e.quelle.mapIndexed { i, u ->
+        val n = namen[i]
+        QuelleLink(if (namen.count { it == n } > 1) "$n ${namen.take(i + 1).count { it == n }}" else n, u)
+    }
+}
+
+// Abschnitt „Steuer in {Land}“: Saetze, Freibetrag, Haltedauer, Verluste, Quellensteuer, Abzug, eigener Satz und die Erklaerung
+// hinter dem Info-Symbol.
+@Composable
+internal fun LandSteuerAbschnitt(r: Steuerland.Regel, wertpapiere: Double, onEigenerSatz: () -> Unit) {
+    val e = r.e
+    val land = Regionen.land(r.code).name(deutsch())
+    SectionHeader(t("titel", land))
+    KeyValueRow(t("kurs"), satzOderFrei(r.kursSatz * 100.0))
+    KeyValueRow(t("ertrag"), satzOderFrei(r.ertragSatz * 100.0))
+    if (e.frist != null) {
+        val kurz = r.kursKurz
+        val wert = when {
+            kurz != null && e.nachFrist >= 100.0 -> t("halt.kurz", e.frist.toString(), satzText(kurz * e.kursAnteil / 100.0))
+            e.nachFrist <= 0.0 -> t("halt.nach", e.frist.toString())
+            e.nachFrist < 100.0 -> t("halt.teil", e.frist.toString(), satzText(e.nachFrist))
+            else -> "–"
+        }
+        KeyValueRow(t("halt"), wert)
+    }
+    if (e.kryptoFrist != null || e.kryptoSatz != null) {
+        val wert = if (e.kryptoFrist != null) t("halt.nach", e.kryptoFrist.toString()) else satzText(e.kryptoSatz!! * e.kursAnteil / 100.0)
+        KeyValueRow(t("krypto"), wert)
+    }
+    val symbol = Derivatives.currencySymbol(e.fbW)
+    KlassenZeilen(e, Derivatives.currencySymbol(Steuerland.devWaehrung(r)))
+    if (e.fbKurs > 0.0) KeyValueRow(t("fb.kurs"), Fmt.moneyIn(e.fbKurs, symbol, 0))
+    if (e.fbErtrag > 0.0) KeyValueRow(t("fb.ertrag"), Fmt.moneyIn(e.fbErtrag, symbol, 0))
+    if (e.fbKurs <= 0.0 && e.fbErtrag <= 0.0) KeyValueRow(t("freibetrag"), t("fb.keiner"))
+    KeyValueRow(t("verluste"), t(if (e.vortrag) "verl.vortrag" else "verl.jahr"), hint = t(if (e.verlustErtrag) "verl.alles" else "verl.gewinne"))
+    KeyValueRow(t("qst"), t(if (e.qst) "qst.ja" else "qst.nein"))
+    e.vorab?.let { KeyValueRow(t("vorab"), t("vorab.wert", satzText(it))) }
+    KeyValueRow(t("abzug"), t(if (e.broker) "abzug.broker" else "abzug.selbst"))
+    if (e.pauschal != null) KeyValueRow(t("pauschal"), Fmt.euroFest(Steuerland.pauschalsteuer(r, wertpapiere), 0))
+    if (r.eigenerSatzMoeglich) {
+        NavRow(t("eigen"), if (r.eigen != null) satzText(r.eigen) else t("eigen.standard"), onEigenerSatz)
+    }
+    val info = buildList {
+        add(r.hinweis(deutsch()))
+        when {
+            r.generisch -> add(t("info.generisch", land, satzText(e.kurs)))
+            e.belegt != "voll" -> add(t("info.teil"))
+        }
+        if (!e.broker) add(t("info.broker"))
+        // Devisen: ohne eigene Angaben des Landes gilt das Standardmodell (0.80)
+        if (e.devArt == null && e.devSatz == null) add(app.tryfolio.i18n.DevisenTexte.t("dev.standard"))
+        if (e.stand.isNotBlank()) add(t("stand", datumText(e.stand)))
+        add(t("info.depot"))
+    }.filter { it.isNotBlank() }.joinToString("\n\n")
+    InfoZeile(null, t("titel", land), info)
+}
+
+// Devisen und Staatsanleihen, wo das Land eigene Regeln hat (0.80)
+@Composable
+private fun KlassenZeilen(e: Steuerland.Eintrag, symbol: String) {
+    fun c(key: String, vararg w: String) = app.tryfolio.i18n.DevisenTexte.t(key, *w)
+    fun art(a: String?, satz: Double?): String = when {
+        satz != null -> if (satz <= 0.0) c("st.frei") else satzText(satz)
+        a == "FREI" -> c("st.frei")
+        a == "ERTRAG" -> c("st.ertrag")
+        a == "TERMIN" -> c("st.termin")
+        else -> c("st.kurs")
+    }
+    if (e.devArt != null || e.devSatz != null) {
+        val wert = listOfNotNull(art(e.devArt, e.devSatz), e.devFrist?.takeIf { e.devArt != "FREI" }?.let { c("st.fristfrei", it.toString()) })
+            .joinToString(", ")
+        val hint = listOfNotNull(
+            e.devFreigrenze.takeIf { it > 0.0 }?.let { c("st.grenze", Fmt.moneyIn(it, symbol, 0)) },
+            e.devAusnahme.takeIf { it > 0.0 }?.let { c("st.ausnahme", Fmt.moneyIn(it, symbol, 0)) },
+        ).joinToString(", ").ifBlank { null }
+        KeyValueRow(c("st.dev"), wert, hint = hint)
+    }
+    val anders = e.anleiheKupon != "ERTRAG" || e.anleiheKurs != "KURS" || e.anleiheKursSatz != null || e.anleiheKuponSatz != null || !e.anleiheStueckzinsenAbzug ||
+        e.anleiheKuponFrei.isNotEmpty() || e.anleiheKursFrei.isNotEmpty()
+    if (anders) {
+        val kupon = c("st.kupon", art(if (e.anleiheKupon == "ERTRAG" && e.anleiheKuponSatz == null) "ERTRAG" else e.anleiheKupon, e.anleiheKuponSatz)).let { s ->
+            if (e.anleiheKupon != "FREI" && e.anleiheKuponFrei.isNotEmpty()) s + " (" + c("st.nur", c("st.frei"), e.anleiheKuponFrei.joinToString()) + ")" else s
+        }
+        val kurs = c("st.kursgewinn", art(e.anleiheKurs, e.anleiheKursSatz)).let { s ->
+            if (e.anleiheKurs != "FREI" && e.anleiheKursFrei.isNotEmpty()) s + " (" + c("st.nur", c("st.frei"), e.anleiheKursFrei.joinToString()) + ")" else s
+        }
+        KeyValueRow(c("st.anl"), kupon + "\n" + kurs, hint = if (!e.anleiheStueckzinsenAbzug) c("st.stueck") else null)
+    }
+}
+
+// Steuerstand des Jahres fuer andere Laender als Deutschland.
+@Composable
+internal fun LandSteuerStand(r: Steuerland.Regel, tax: TaxState, einbehalten: Double, verdeckt: Boolean = false) {
+    val eu: (Double) -> String = { if (verdeckt) "•••• " + Fmt.symbol else Fmt.euro(it) }
+    KeyValueRow(app.tryfolio.i18n.S.taxWithheld, eu(einbehalten))
+    KeyValueRow(t("jahr.gewinne"), eu(tax.gainsStocks))
+    KeyValueRow(t("jahr.ertrag"), eu(tax.gainsGeneral))
+    val topf = tax.lossPotStocks + tax.lossPotGeneral
+    if (topf > 0.005) KeyValueRow(t(if (r.e.vortrag) "jahr.vortrag" else "jahr.verlust"), eu(topf))
+    // Der Freibetrag gehoert dem Land und steht in dessen Waehrung; der verbrauchte Teil wird mit demselben Kurs zurueckgerechnet
+    val frei = Steuerland.freibetrag(r, Steuerland.Art.KURS) + Steuerland.freibetrag(r, Steuerland.Art.ERTRAG)
+    if (frei > 0.0) {
+        val w = r.e.fbW
+        val je = Steuerland.fx(w)
+        if (w == "EUR" || !(je.isFinite() && je > 0.0)) {
+            KeyValueRow(t("jahr.freibetrag"), t("von", Fmt.euroFest(tax.allowanceUsed), Fmt.euroFest(frei)))
+        } else {
+            val symbol = Derivatives.currencySymbol(w)
+            KeyValueRow(t("jahr.freibetrag"), t("von", Fmt.moneyIn(tax.allowanceUsed * je, symbol), Fmt.moneyIn(frei * je, symbol)))
+        }
+    }
+}
+
+// Blatt fuer den eigenen Satz in Prozent; „Standard“ nimmt den Satz des Landes zurueck.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SatzBlatt(r: Steuerland.Regel, onDismiss: () -> Unit, onSave: (Double?) -> Unit) {
+    // Vorgabe: der eigene Satz, sonst der geltende Satz des Landes (894)
+    var input by remember { mutableStateOf(app.tryfolio.engine.Runde8aLogik.eingabeVorgabe(r.eigen ?: (if (r.e.variabel == "ERTRAG") r.ertrag else r.kurs))) }
+    val v = parseAmount(input)
+    val betrifft = t(
+        when (r.e.variabel) { "KURS" -> "eigen.kurs"; "ERTRAG" -> "eigen.ertrag"; else -> "eigen.beide" },
+    )
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.background,
+        shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+            Text(t("eigen"), style = MaterialTheme.typography.headlineSmall)
+            Text(t("eigen.text", betrifft), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(20.dp))
+            Text(
+                "${displayAmount(input)} %", style = MaterialTheme.typography.displayLarge, maxLines = 1, softWrap = false,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                app.tryfolio.i18n.Runde8aTexte.t("sz.grenze"), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                color = if (v > 100.0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(Radius.chip)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .clickable { onSave(null) }.padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(t("eigen.standard"), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Keypad(allowDecimal = true, onDigit = { input = appendDigit(input, it) }, onBackspace = { input = input.dropLast(1) })
+            Spacer(Modifier.height(16.dp))
+            FloatingPill(label = app.tryfolio.i18n.S.save, enabled = input.isNotEmpty() && v in 0.0..100.0, modifier = Modifier.fillMaxWidth()) { onSave(v) }
+        }
+    }
+}

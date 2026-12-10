@@ -1,0 +1,1909 @@
+{
+ "version": 1,
+ "platzhalter": {
+  "{python}": "Python-Interpreter",
+  "{zwischen}": "Zwischenspeicher-Ordner (je Stufe ein Unterordner, ausserhalb des Repos)",
+  "{stand}": "Tag des Abrufs, JJJJ-MM-TT",
+  "{gradlew}": "gradlew im Repo-Stamm (Windows: gradlew.bat)"
+ },
+ "hinweise": [
+  "Arbeitsordner ist die Repo-Wurzel.",
+  "befehl ist der erste Schritt, folgebefehle laufen danach in der angegebenen Reihenfolge im selben Zwischenordner.",
+  "befehl null mit handpflege false und eingabe_manuell true: Erzeuger vorhanden, braucht vorab geladene Eingabedateien (siehe hinweis und eingaben).",
+  "turnus_tage: bei Erzeugern der Rhythmus der Quelle (bei laufenden Quellen wie Yahoo der sinnvolle Erneuerungsrhythmus), bei Handpflege die Frist bis zum Altershinweis in der App (Alter.kt).",
+  "weg: vorhanden, vorhanden_teilweise, teilweise, moeglich, nur_buendel, handpflege, ausserhalb_buendel; app_selbst: ja, teilweise, nein.",
+  "Skripte mit xlrd oder pymupdf laufen ohne -I (Isolationsmodus sperrt das Benutzer-site-packages).",
+  "Nach jedem Lauf: {python} -I tools/daten/manifest.py bauen (Signieren macht der Auftraggeber).",
+  "SEC_KENNUNG ist bei den SEC-Erzeugern optional; ohne sie gilt eine Platzhalter-Kennung ohne Kontakt. Keine Kennung im Code."
+ ],
+ "nachlauf": [
+  [
+   "{python}",
+   "-I",
+   "tools/daten/manifest.py",
+   "bauen"
+  ]
+ ],
+ "stufen": [
+  {
+   "kennung": "katalog",
+   "titel": "Katalog (Aktien, ETFs, Basiswerte, IPOs)",
+   "dateien": [
+    "katalog.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 360,
+   "quelle": "Eigene Pflege, Kennzahlen und Zuordnungen aus Börsen- und Anbieterlisten",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": true,
+   "app_selbst": "nein",
+   "app_hinweis": "Nur im signierten Bündel; kein Erzeuger im Repo.",
+   "weg": "handpflege",
+   "rang": 1,
+   "hinweis": "turnus_tage = Frist bis zum Altershinweis in der App (Alter.kt, warnenMonate mal 30).",
+   "erzeuger": "Handpflege"
+  },
+  {
+   "kennung": "amt",
+   "titel": "Präsident und Vizepräsident (Copytrading)",
+   "dateien": [
+    "copytrading/amt.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 180,
+   "quelle": "Eigene Pflege nach Weißem Haus und OGE",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": true,
+   "app_selbst": "nein",
+   "app_hinweis": "Nur im signierten Bündel; kein Erzeuger im Repo.",
+   "weg": "handpflege",
+   "rang": 5,
+   "hinweis": "turnus_tage = Frist bis zum Altershinweis in der App (Alter.kt, warnenMonate mal 30).",
+   "erzeuger": "Handpflege"
+  },
+  {
+   "kennung": "durchbrueche",
+   "titel": "Durchbrüche: Themen und Suchbegriffe",
+   "dateien": [
+    "durchbrueche/inhalt.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 270,
+   "quelle": "Eigene Pflege (Themen, Suchbegriffe, Börsenzuordnung); die Meldungen holt die App zur Laufzeit",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": true,
+   "app_selbst": "nein",
+   "app_hinweis": "Nur im signierten Bündel; kein Erzeuger im Repo.",
+   "weg": "handpflege",
+   "rang": 5,
+   "hinweis": "turnus_tage = Frist bis zum Altershinweis in der App (Alter.kt, warnenMonate mal 30).",
+   "erzeuger": "Handpflege"
+  },
+  {
+   "kennung": "einfluss",
+   "titel": "Einflussverzeichnis (Wirkungsnetz)",
+   "dateien": [
+    "welt/einfluss.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 360,
+   "quelle": "Eigene Recherche mit Beleg, Stand und Ablaufdatum je Verbindung",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": true,
+   "app_selbst": "nein",
+   "app_hinweis": "Nur im signierten Bündel; kein Erzeuger im Repo.",
+   "weg": "handpflege",
+   "rang": 5,
+   "hinweis": "turnus_tage = Frist bis zum Altershinweis in der App (Alter.kt, warnenMonate mal 30).",
+   "erzeuger": "Handpflege"
+  },
+  {
+   "kennung": "ersatz",
+   "titel": "Ersatzwerte hinter den IWF-Reihen (UN, Factbook)",
+   "dateien": [
+    "globus/ersatz.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 720,
+   "quelle": "Vereinte Nationen und CIA World Factbook (Rückfall hinter IWF und Weltbank)",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": true,
+   "app_selbst": "nein",
+   "app_hinweis": "Nur im signierten Bündel; kein Erzeuger im Repo.",
+   "weg": "handpflege",
+   "rang": 5,
+   "hinweis": "turnus_tage = Frist bis zum Altershinweis in der App (Alter.kt, warnenMonate mal 30).",
+   "erzeuger": "Handpflege"
+  },
+  {
+   "kennung": "etf_laender",
+   "titel": "Länderanteile der ETF-Indizes",
+   "dateien": [
+    "globus/etf-laender.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 180,
+   "quelle": "MSCI-Factsheets und Indexanbieter (gerundet), von Hand eingetragen",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": true,
+   "app_selbst": "nein",
+   "app_hinweis": "Nur im signierten Bündel; kein Erzeuger im Repo.",
+   "weg": "handpflege",
+   "rang": 5,
+   "hinweis": "turnus_tage = Frist bis zum Altershinweis in der App (Alter.kt, warnenMonate mal 30).",
+   "erzeuger": "Handpflege"
+  },
+  {
+   "kennung": "firmen",
+   "titel": "Größte gelistete Firmen je Land",
+   "dateien": [
+    "globus/firmen.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 360,
+   "quelle": "Wikidata (CC0) mit Yahoo-Kürzeln",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": true,
+   "app_selbst": "nein",
+   "app_hinweis": "Nur im signierten Bündel; kein Erzeuger im Repo.",
+   "weg": "handpflege",
+   "rang": 5,
+   "hinweis": "turnus_tage = Frist bis zum Altershinweis in der App (Alter.kt, warnenMonate mal 30).",
+   "erzeuger": "Handpflege"
+  },
+  {
+   "kennung": "firmen_privat",
+   "titel": "Größte nicht gelistete Firmen je Land",
+   "dateien": [
+    "globus/firmen-privat.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 360,
+   "quelle": "Eigene Recherche, von Hand geprüft",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": true,
+   "app_selbst": "nein",
+   "app_hinweis": "Nur im signierten Bündel; kein Erzeuger im Repo.",
+   "weg": "handpflege",
+   "rang": 5,
+   "hinweis": "turnus_tage = Frist bis zum Altershinweis in der App (Alter.kt, warnenMonate mal 30).",
+   "erzeuger": "Handpflege"
+  },
+  {
+   "kennung": "konflikte",
+   "titel": "Aktuelle Konfliktliste",
+   "dateien": [
+    "globus/konflikte.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 420,
+   "quelle": "Eigene Recherche (Konfliktlage zum Jahreswechsel)",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": true,
+   "app_selbst": "nein",
+   "app_hinweis": "Nur im signierten Bündel; kein Erzeuger im Repo.",
+   "weg": "handpflege",
+   "rang": 5,
+   "hinweis": "turnus_tage = Frist bis zum Altershinweis in der App (Alter.kt, warnenMonate mal 30).",
+   "erzeuger": "Handpflege"
+  },
+  {
+   "kennung": "laenderdaten",
+   "titel": "Länderdaten (Hauptstadt, Staatsoberhaupt, Währung)",
+   "dateien": [
+    "globus/laenderdaten.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 180,
+   "quelle": "Wikidata (CC0), von Hand geprüft",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": true,
+   "app_selbst": "nein",
+   "app_hinweis": "Nur im signierten Bündel; kein Erzeuger im Repo.",
+   "weg": "handpflege",
+   "rang": 5,
+   "hinweis": "turnus_tage = Frist bis zum Altershinweis in der App (Alter.kt, warnenMonate mal 30).",
+   "erzeuger": "Handpflege"
+  },
+  {
+   "kennung": "netz_kanten",
+   "titel": "Verflechtungen (Kanten, Belege)",
+   "dateien": [
+    "netz/kanten.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 180,
+   "quelle": "Einzeldokumente je Kante (Geschäftsberichte, Einreichungen), Stand = Datum des Dokuments",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": true,
+   "app_selbst": "nein",
+   "app_hinweis": "Nur im signierten Bündel; kein Erzeuger im Repo.",
+   "weg": "handpflege",
+   "rang": 5,
+   "hinweis": "turnus_tage = Frist bis zum Altershinweis in der App (Alter.kt, warnenMonate mal 30). Prüfung: {python} -I tools/daten/netz_pruefen.py (ohne Netz).",
+   "erzeuger": "Handpflege"
+  },
+  {
+   "kennung": "sanktionen",
+   "titel": "Sanktionslisten (EU, USA)",
+   "dateien": [
+    "globus/sanktionen.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 180,
+   "quelle": "EU- und US-Sanktionsrecht, Recherche",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": true,
+   "app_selbst": "nein",
+   "app_hinweis": "Nur im signierten Bündel; kein Erzeuger im Repo.",
+   "weg": "handpflege",
+   "rang": 5,
+   "hinweis": "turnus_tage = Frist bis zum Altershinweis in der App (Alter.kt, warnenMonate mal 30).",
+   "erzeuger": "Handpflege"
+  },
+  {
+   "kennung": "steckbrief",
+   "titel": "Länder-Steckbrief (Mehr-Abschnitt)",
+   "dateien": [
+    "globus/steckbrief.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 720,
+   "quelle": "Eigene Recherche je Land",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": true,
+   "app_selbst": "nein",
+   "app_hinweis": "Nur im signierten Bündel; kein Erzeuger im Repo.",
+   "weg": "handpflege",
+   "rang": 5,
+   "hinweis": "turnus_tage = Frist bis zum Altershinweis in der App (Alter.kt, warnenMonate mal 30).",
+   "erzeuger": "Handpflege"
+  },
+  {
+   "kennung": "steuerlaender",
+   "titel": "Steuermodelle je Wohnsitzland",
+   "dateien": [
+    "steuerlaender.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 360,
+   "quelle": "Steuerrecht der Länder, Quelle je Jahr und Land in der Datei",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": true,
+   "app_selbst": "nein",
+   "app_hinweis": "Nur im signierten Bündel; kein Erzeuger im Repo.",
+   "weg": "handpflege",
+   "rang": 5,
+   "hinweis": "turnus_tage = Frist bis zum Altershinweis in der App (Alter.kt, warnenMonate mal 30).",
+   "erzeuger": "Handpflege"
+  },
+  {
+   "kennung": "quellensteuer",
+   "titel": "Quellensteuer auf Dividenden je Staat",
+   "dateien": [
+    "quellensteuer.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 360,
+   "quelle": "BZSt: Anrechenbarkeit der Quellensteuer auf Dividenden und Zinsen (Stand 1. Januar 2026), Seite je Staat in der Datei",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": true,
+   "app_selbst": "nein",
+   "app_hinweis": "Nur im signierten Bündel; kein Erzeuger im Repo.",
+   "weg": "handpflege",
+   "rang": 5,
+   "hinweis": "turnus_tage = Frist bis zum Altershinweis in der App (Alter.kt, warnenMonate mal 30).",
+   "erzeuger": "Handpflege"
+  },
+  {
+   "kennung": "steuerwerte",
+   "titel": "Steuerwerte Deutschland je Jahr",
+   "dateien": [
+    "steuerwerte.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 360,
+   "quelle": "Deutsches Steuerrecht (EStG, BMF), Basiszins nach BMF",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": true,
+   "app_selbst": "nein",
+   "app_hinweis": "Nur im signierten Bündel; kein Erzeuger im Repo.",
+   "weg": "handpflege",
+   "rang": 5,
+   "hinweis": "turnus_tage = Frist bis zum Altershinweis in der App (Alter.kt, warnenMonate mal 30).",
+   "erzeuger": "Handpflege"
+  },
+  {
+   "kennung": "strukturen",
+   "titel": "Länderstrukturen und Gegenprogramme",
+   "dateien": [
+    "globus/strukturen.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 360,
+   "quelle": "Eigene Recherche je Land mit Belegen (Quellenlinks in der Datei)",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": true,
+   "app_selbst": "nein",
+   "app_hinweis": "Nur im signierten Bündel; kein Erzeuger im Repo.",
+   "weg": "handpflege",
+   "rang": 5,
+   "hinweis": "turnus_tage = Frist bis zum Altershinweis in der App (Alter.kt, warnenMonate mal 30).",
+   "erzeuger": "Handpflege"
+  },
+  {
+   "kennung": "taetigkeit",
+   "titel": "Tätigkeitsland je Firma",
+   "dateien": [
+    "globus/taetigkeit.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 360,
+   "quelle": "Unternehmensbeschreibungen (Yahoo), Regeln in recherche-e/herkunft.md",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": true,
+   "app_selbst": "nein",
+   "app_hinweis": "Nur im signierten Bündel; kein Erzeuger im Repo.",
+   "weg": "handpflege",
+   "rang": 5,
+   "hinweis": "turnus_tage = Frist bis zum Altershinweis in der App (Alter.kt, warnenMonate mal 30).",
+   "erzeuger": "Handpflege"
+  },
+  {
+   "kennung": "wiki_wirtschaft",
+   "titel": "Wikipedia-Titel zur Wirtschaft je Land",
+   "dateien": [
+    "globus/wiki-wirtschaft.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 360,
+   "quelle": "Wikipedia (Artikeltitel), von Hand geprüft",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": true,
+   "app_selbst": "nein",
+   "app_hinweis": "Nur im signierten Bündel; kein Erzeuger im Repo.",
+   "weg": "handpflege",
+   "rang": 5,
+   "hinweis": "turnus_tage = Frist bis zum Altershinweis in der App (Alter.kt, warnenMonate mal 30).",
+   "erzeuger": "Handpflege"
+  },
+  {
+   "kennung": "analysten_haeuser",
+   "titel": "Analystenhäuser: Trefferquote je Haus",
+   "dateien": [
+    "analysten/haeuser.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/analystenhaeuser.py",
+    "alles"
+   ],
+   "turnus_tage": 91,
+   "quelle": "Yahoo Finance (upgradeDowngradeHistory, Tageskurse) für S&P 500, Nasdaq 100, DAX, Euro Stoxx 50",
+   "hosts": [
+    "fc.yahoo.com",
+    "finance.yahoo.com",
+    "query1.finance.yahoo.com"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Mehr als 500 Abrufe mit crumb, 2 je Sekunde; Rechnung über Jahre; bei Sperre Abbruch.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "app_aufwand": "groß",
+   "hinweis": "Zwischenspeicher TRYFOLIO_CACHE, sonst Temp/tryfolio-cache. Messung wie Analystenbilanz.kt. Yahoo selbst liefert laufend; Erneuerung vierteljährlich genügt.",
+   "erzeuger": "tools/daten/analystenhaeuser.py"
+  },
+  {
+   "kennung": "btc_frueh",
+   "titel": "Bitcoin-Frühkurse (vor 2014)",
+   "dateien": [
+    "indikatoren/btc_frueh.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/btc_frueh.py",
+    "holen",
+    "{zwischen}/btc"
+   ],
+   "turnus_tage": 0,
+   "quelle": "Coin Metrics Community Data (GitHub coinmetrics/data, csv/btc.csv, CC BY-NC 4.0)",
+   "hosts": [
+    "raw.githubusercontent.com",
+    "github.com"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Abgeschlossene Vergangenheit; nur bei Berichtigungen der Quelle neu.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "folgebefehle": [
+    [
+     "{python}",
+     "-I",
+     "tools/daten/btc_frueh.py",
+     "bauen",
+     "{zwischen}/btc",
+     "--stand={stand}"
+    ]
+   ],
+   "erzeuger": "tools/daten/btc_frueh.py"
+  },
+  {
+   "kennung": "damodaran",
+   "titel": "Damodaran: Branchen-KGV und Risikoprämie",
+   "dateien": [
+    "welt/damodaran.json"
+   ],
+   "befehl": [
+    "{python}",
+    "tools/daten/damodaran.py",
+    "holen",
+    "{zwischen}/damodaran"
+   ],
+   "turnus_tage": 365,
+   "quelle": "Aswath Damodaran, NYU Stern (pedata.xls, pedata15 bis 24.xls, histimpl.xls)",
+   "hosts": [
+    "pages.stern.nyu.edu"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Elf Excel-Dateien (Archiv) für eine einmal im Jahr wechselnde Auswertung.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "app_aufwand": "groß",
+   "folgebefehle": [
+    [
+     "{python}",
+     "tools/daten/damodaran.py",
+     "bauen",
+     "{zwischen}/damodaran",
+     "--stand={stand}"
+    ]
+   ],
+   "hinweis": "Ohne -I (xlrd). JAHRE im Skript um das neue Jahr erweitern.",
+   "erzeuger": "tools/daten/damodaran.py"
+  },
+  {
+   "kennung": "damodaran_firmen",
+   "titel": "Damodaran: US-Firmen je Branche",
+   "dateien": [
+    "welt/damodaran-firmen.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/damodaran_firmen.py",
+    "holen",
+    "{zwischen}/damodaran_firmen"
+   ],
+   "turnus_tage": 365,
+   "quelle": "Aswath Damodaran, NYU Stern (indname.xlsx, Firmen je Branche, freie Nutzung)",
+   "hosts": [
+    "pages.stern.nyu.edu"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Eine Excel-Datei (etwa 8 MB) für eine einmal im Jahr wechselnde Auswertung.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "app_aufwand": "klein",
+   "folgebefehle": [
+    [
+     "{python}",
+     "-I",
+     "tools/daten/damodaran_firmen.py",
+     "bauen",
+     "{zwischen}/damodaran_firmen",
+     "--stand={stand}"
+    ]
+   ],
+   "hinweis": "Zusammen mit damodaran.py im Januar erneuern, damit Zahl der Firmen und Liste zusammenpassen. bauen meldet Abweichungen je Branche.",
+   "erzeuger": "tools/daten/damodaran_firmen.py"
+  },
+  {
+   "kennung": "emissionen_epa",
+   "titel": "Emissionen je Mutterfirma (EPA GHGRP)",
+   "dateien": [
+    "firmen/emissionen.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/emissionen.py",
+    "app/src/main/assets/firmen/emissionen.json"
+   ],
+   "turnus_tage": 365,
+   "quelle": "US-Umweltbehörde EPA, Greenhouse Gas Reporting Program (Envirofacts, data.epa.gov/efservice)",
+   "hosts": [
+    "data.epa.gov"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Anlage-Muttergesellschaft-Zuordnung mit Anteilen; Datei fast 900 KB; Rechnung pro Anlage und Jahr.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "app_aufwand": "groß",
+   "hinweis": "Braucht katalog.json (Feld y). Mit --zuordnung ohne Abruf nur y ergänzen.",
+   "erzeuger": "tools/daten/emissionen.py"
+  },
+  {
+   "kennung": "emissionen_eu",
+   "titel": "Emissionen je Firma (EU-Emissionshandel)",
+   "dateien": [
+    "firmen/emissionen-eu.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/emissionen_eu.py",
+    "app/src/main/assets/firmen/emissionen-eu.json",
+    "{zwischen}/ets"
+   ],
+   "turnus_tage": 365,
+   "quelle": "Unionsregister der EU-Kommission (EU ETS), verified_emissions und Betreiberliste (xlsx, CC BY 4.0)",
+   "hosts": [
+    "climate.ec.europa.eu"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Mehrere große xlsx-Dateien, Zuordnung nach Betreibernamen.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "app_aufwand": "groß",
+   "hinweis": "Rohdateien im Arbeitsordner, nicht einchecken. Braucht katalog.json. UK ETS bleibt draußen.",
+   "erzeuger": "tools/daten/emissionen_eu.py"
+  },
+  {
+   "kennung": "energie",
+   "titel": "Öl und Gas je Land, Gasfackeln",
+   "dateien": [
+    "welt/energie.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 365,
+   "quelle": "EIA International Energy Data (INTL.zip), Earth Observation Group VIIRS Nightfire (Zenodo, CC BY-NC)",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "INTL.zip ist eine große Sammeldatei; Fackelwerte aus Zenodo.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "app_aufwand": "groß",
+   "eingabe_manuell": true,
+   "hinweis": "Aufruf: python -I tools/daten/energie_welt.py bauen --intl=<INTL.txt> --fackel=<annual_country.csv> --codes=<country_codes.csv> (INTL.txt aus https://www.eia.gov/opendata/bulk/INTL.zip). Muss vor gold laufen (Ländernamen).",
+   "erzeuger": "tools/daten/energie_welt.py"
+  },
+  {
+   "kennung": "epu",
+   "titel": "Economic Policy Uncertainty und EMV (Monatsreihen)",
+   "dateien": [
+    "indikatoren/epu.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/epu.py",
+    "holen",
+    "{zwischen}/epu"
+   ],
+   "turnus_tage": 30,
+   "quelle": "policyuncertainty.com: US_Policy_Uncertainty_Data.xlsx, Global_Policy_Uncertainty_Data.xlsx, EMV_Data.xlsx (CC BY 4.0)",
+   "hosts": [
+    "www.policyuncertainty.com"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Drei .xlsx-Dateien; die App hat keinen .xlsx-Leser (XlsLeser kann nur .xls).",
+   "weg": "moeglich",
+   "rang": 10,
+   "app_aufwand": "groß",
+   "folgebefehle": [
+    [
+     "{python}",
+     "-I",
+     "tools/daten/epu.py",
+     "bauen",
+     "{zwischen}/epu",
+     "--stand={stand}"
+    ]
+   ],
+   "erzeuger": "tools/daten/epu.py"
+  },
+  {
+   "kennung": "etf_abstand",
+   "titel": "Abstand von Indexfonds zu ihrem Index (N-CEN)",
+   "dateien": [
+    "etf-abstand.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 365,
+   "quelle": "SEC Form N-CEN Data Sets (Quartals-Zips, TSV)",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Mehrere Zips mit großen TSV-Tabellen; Meldungen stehen im Zip des zweiten Quartals.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "app_aufwand": "groß",
+   "eingabe_manuell": true,
+   "hinweis": "Aufruf: python -I tools/daten/index_abstand.py <Ordner mit den Zips> [JJJJ-MM-TT]. Die SEC liefert nur an Abrufe mit Kontaktangabe; Zips können im Browser geladen werden.",
+   "erzeuger": "tools/daten/index_abstand.py"
+  },
+  {
+   "kennung": "fed_punkte",
+   "titel": "Zinsprojektionen der Fed (Punktdiagramm)",
+   "dateien": [
+    "indikatoren/fed_punkte.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/fed_punkte.py",
+    "holen",
+    "{zwischen}/fed"
+   ],
+   "turnus_tage": 91,
+   "quelle": "Federal Reserve Board, Summary of Economic Projections (fomcprojtablJJJJMMTT.htm)",
+   "hosts": [
+    "www.federalreserve.gov"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "ja",
+   "app_hinweis": "FedPunkteKarte und AppState.fedPunkteNeu holen eine neue Sitzungsseite selbst (FedPunkte.neuesteSeite, seiteLesen).",
+   "weg": "vorhanden",
+   "rang": 10,
+   "folgebefehle": [
+    [
+     "{python}",
+     "-I",
+     "tools/daten/fed_punkte.py",
+     "bauen",
+     "{zwischen}/fed",
+     "{stand}"
+    ]
+   ],
+   "hinweis": "Eine Seite je Sekunde. Neue Sitzungen im März, Juni, September, Dezember.",
+   "erzeuger": "tools/daten/fed_punkte.py"
+  },
+  {
+   "kennung": "gpr",
+   "titel": "Geopolitical Risk Index (Monatsreihe)",
+   "dateien": [
+    "indikatoren/gpr.json"
+   ],
+   "befehl": [
+    "{python}",
+    "tools/daten/gpr.py",
+    "holen",
+    "{zwischen}/gpr"
+   ],
+   "turnus_tage": 30,
+   "quelle": "Caldara und Iacoviello, Geopolitical Risk Index (matteoiacoviello.com, CC BY), data_gpr_export.xls",
+   "hosts": [
+    "www.matteoiacoviello.com"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "teilweise",
+   "app_hinweis": "Eine .xls von 1 bis 2 MB; XlsLeser und Browserkennung sind vorhanden (wie bei der NY-Fed-Tabelle); Leser Gpr.lesen liest bisher nur die JSON-Fassung.",
+   "weg": "moeglich",
+   "rang": 10,
+   "app_aufwand": "mittel",
+   "folgebefehle": [
+    [
+     "{python}",
+     "tools/daten/gpr.py",
+     "bauen",
+     "{zwischen}/gpr",
+     "--stand={stand}"
+    ]
+   ],
+   "hinweis": "Ohne -I (xlrd). Aufruf holen lädt data_gpr_export.xls mit Browserkennung. Quelle ist eine persönliche Seite der Autoren.",
+   "erzeuger": "tools/daten/gpr.py"
+  },
+  {
+   "kennung": "hist_cot",
+   "titel": "COT-Archiv der CFTC",
+   "dateien": [
+    "indikatoren/cot_archiv.json"
+   ],
+   "befehl": [
+    "{python}",
+    "tools/historie/holen.py",
+    "cot"
+   ],
+   "turnus_tage": 7,
+   "quelle": "CFTC Commitments of Traders, Legacy Futures (Socrata)",
+   "hosts": [
+    "publicreporting.cftc.gov"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "ja",
+   "app_hinweis": "Positionierung.kt / HistorieAbruf.positionierungLaden holen die neuen Wochen; das Bündel liefert das Archiv ab 1986.",
+   "weg": "vorhanden",
+   "rang": 10,
+   "hinweis": "Ohne -I (xlrd). Marktkennungen MAERKTE müssen zu Positionierung.MAERKTE passen.",
+   "erzeuger": "tools/historie/holen.py"
+  },
+  {
+   "kennung": "hist_krypto",
+   "titel": "Krypto Fear and Greed (Archiv)",
+   "dateien": [
+    "indikatoren/krypto_fng.json"
+   ],
+   "befehl": [
+    "{python}",
+    "tools/historie/holen.py",
+    "krypto"
+   ],
+   "turnus_tage": 1,
+   "quelle": "alternative.me Crypto Fear and Greed Index",
+   "hosts": [
+    "api.alternative.me"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "ja",
+   "app_hinweis": "Stimmungsbarometer.kryptoAdresse und KryptoArchiv.limit holen die Tage seit dem Archivende.",
+   "weg": "vorhanden",
+   "rang": 10,
+   "hinweis": "Ohne -I (xlrd).",
+   "erzeuger": "tools/historie/holen.py"
+  },
+  {
+   "kennung": "hist_rezession",
+   "titel": "Rezessionswahrscheinlichkeit (NY Fed)",
+   "dateien": [
+    "indikatoren/rezession_nyfed.json"
+   ],
+   "befehl": [
+    "{python}",
+    "tools/historie/holen.py",
+    "rezession"
+   ],
+   "turnus_tage": 30,
+   "quelle": "Federal Reserve Bank of New York, allmonth.xls",
+   "hosts": [
+    "www.newyorkfed.org"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "ja",
+   "app_hinweis": "HistorieAbruf.nyFedRezession holt täglich die aktuelle allmonth.xls (RezessionNyFed.ADRESSE, XlsLeser); Bündel ist nur der Anfangsstand.",
+   "weg": "vorhanden",
+   "rang": 10,
+   "hinweis": "Ohne -I, weil das Skript xlrd importiert. Schreibt direkt nach app/src/main/assets/indikatoren.",
+   "erzeuger": "tools/historie/holen.py"
+  },
+  {
+   "kennung": "historie",
+   "titel": "Hauspreise",
+   "dateien": [
+    "globus/hauspreise.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/historie.py",
+    "holen",
+    "{zwischen}/historie"
+   ],
+   "turnus_tage": 91,
+   "quelle": "Federal Reserve Bank of Dallas International House Price Database",
+   "hosts": [
+    "www.dallasfed.org"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Eine xlsx-Datei, die Rechnung ist umfangreich; Dallas Fed vierteljährlich.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "app_aufwand": "groß",
+   "folgebefehle": [
+    [
+     "{python}",
+     "-I",
+     "tools/daten/historie.py",
+     "bauen",
+     "{zwischen}/historie",
+     "--stand={stand}"
+    ]
+   ],
+   "hinweis": "Liest JSTdatasetR6.xlsx und hpJJQQ.xlsx; der Dateiname der Hauspreise wechselt mit dem Quartal.",
+   "erzeuger": "tools/daten/historie.py"
+  },
+  {
+   "kennung": "kaufkraft",
+   "titel": "Währung, Big-Mac-Index, Ranglisten",
+   "dateien": [
+    "globus/waehrung.json",
+    "globus/bigmac.json",
+    "globus/ranglisten.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/kaufkraft.py",
+    "holen",
+    "{zwischen}/kaufkraft"
+   ],
+   "turnus_tage": 182,
+   "quelle": "Weltbank WDI (Wechselkurs, REER, Gini, LPI, HCI), The Economist Big-Mac-Daten (GitHub, CC BY 4.0), UNDP Human Development Report",
+   "hosts": [
+    "api.worldbank.org",
+    "raw.githubusercontent.com",
+    "hdr.undp.org"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "teilweise",
+   "app_hinweis": "Big Mac: kleine CSV von raw.githubusercontent.com (Host schon im Quellenbündel), Leser BigMac in LaenderKaufkraft vorhanden. Währung und Ranglisten: Weltbank-Reihen ganz, nicht nur jüngster Wert; UNDP-Datei als Download.",
+   "weg": "moeglich",
+   "rang": 10,
+   "app_aufwand": "klein bis mittel",
+   "folgebefehle": [
+    [
+     "{python}",
+     "-I",
+     "tools/daten/kaufkraft.py",
+     "bauen",
+     "{zwischen}/kaufkraft",
+     "--stand={stand}"
+    ]
+   ],
+   "hinweis": "Eine Stufe für drei Dateien, ein Lauf. Big Mac erscheint halbjährlich (Januar, Juli), Weltbank und UNDP jährlich.",
+   "erzeuger": "tools/daten/kaufkraft.py"
+  },
+  {
+   "kennung": "lange_reihen",
+   "titel": "Lange Monatsreihen (CPI, Zinsen, Gold, Währungen)",
+   "dateien": [
+    "indikatoren/lange_reihen.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/lange_reihen.py",
+    "holen",
+    "{zwischen}/lange_reihen"
+   ],
+   "turnus_tage": 30,
+   "quelle": "BLS CPI-U, Federal Reserve H.15 und H.10, Weltbank Pink Sheet (Gold, Rohstoffindex)",
+   "hosts": [
+    "data.bls.gov",
+    "www.federalreserve.gov",
+    "www.worldbank.org",
+    "thedocs.worldbank.org"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Vier Quellen mit Zip, HTML-Tagesdateien (D-Mark) und Excel; Kaufkraft.kt holt nur einzelne CPI-Werte für andere Zwecke.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "app_aufwand": "groß",
+   "folgebefehle": [
+    [
+     "{python}",
+     "-I",
+     "tools/daten/lange_reihen.py",
+     "bauen",
+     "{zwischen}/lange_reihen",
+     "--stand={stand}"
+    ]
+   ],
+   "hinweis": "holen lädt auch H10.zip und die D-Mark-Tageskurse (holen_fx).",
+   "erzeuger": "tools/daten/lange_reihen.py"
+  },
+  {
+   "kennung": "langreihen",
+   "titel": "Jahrhundertreihen der Notenbanken (Schweden, Norwegen)",
+   "dateien": [
+    "globus/langreihen.json"
+   ],
+   "befehl": [
+    "{python}",
+    "tools/daten/langreihen.py",
+    "holen",
+    "{zwischen}/langreihen"
+   ],
+   "turnus_tage": 0,
+   "quelle": "Sveriges Riksbank und Norges Bank, historische Statistiken (xls)",
+   "hosts": [
+    "www.riksbank.se",
+    "www.norges-bank.no"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Selten ergänzte Jahrhundertreihen, Werte unverändert.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "folgebefehle": [
+    [
+     "{python}",
+     "tools/daten/langreihen.py",
+     "bauen",
+     "{zwischen}/langreihen",
+     "--stand={stand}"
+    ]
+   ],
+   "hinweis": "Ohne -I (xlrd für die Riksbank-.xls).",
+   "erzeuger": "tools/daten/langreihen.py"
+  },
+  {
+   "kennung": "lebensrenditen",
+   "titel": "Lebensrenditen aller US-Aktien (Bessembinder)",
+   "dateien": [
+    "indikatoren/lebensrenditen.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/lebensrenditen.py",
+    "holen",
+    "{zwischen}/lebensrenditen"
+   ],
+   "turnus_tage": 365,
+   "quelle": "Hendrik Bessembinder, Arizona State University, WCandRets.100years_0.xlsx",
+   "hosts": [
+    "wpcarey.asu.edu"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Tabelle unter jährlich wechselndem Namen, nur Auszählung wird gebündelt (Daten beruhen auf CRSP).",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "folgebefehle": [
+    [
+     "{python}",
+     "-I",
+     "tools/daten/lebensrenditen.py",
+     "bauen",
+     "{zwischen}/lebensrenditen",
+     "--stand={stand}"
+    ]
+   ],
+   "erzeuger": "tools/daten/lebensrenditen.py"
+  },
+  {
+   "kennung": "leitzins",
+   "titel": "Leitzinsen der Zentralbanken (BIS)",
+   "dateien": [
+    "globus/leitzins.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/leitzins.py",
+    "holen",
+    "{zwischen}/leitzins"
+   ],
+   "turnus_tage": 30,
+   "quelle": "BIS Central bank policy rates (WS_CBPOL), Monats- und Tageswerte",
+   "hosts": [
+    "stats.bis.org"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "teilweise",
+   "app_hinweis": "Leitzins.adresse holt Tageswerte je Gebiet ab dem Reihenende nach (stats.bis.org); die Monatsreihe selbst liegt im Bündel.",
+   "weg": "vorhanden_teilweise",
+   "rang": 10,
+   "app_aufwand": "klein",
+   "folgebefehle": [
+    [
+     "{python}",
+     "-I",
+     "tools/daten/leitzins.py",
+     "bauen",
+     "{zwischen}/leitzins",
+     "{stand}"
+    ]
+   ],
+   "hinweis": "Dateien cbpol_m.csv und cbpol_d.csv; Stand als Positionsargument. Erneuerung einmal im Jahr genügt.",
+   "erzeuger": "tools/daten/leitzins.py"
+  },
+  {
+   "kennung": "oel",
+   "titel": "Öl weltweit (Monatsreihen)",
+   "dateien": [
+    "welt/oel.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 30,
+   "quelle": "EIA Short-Term Energy Outlook, STEO_m.xlsx (gemeinfrei)",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": false,
+   "app_selbst": "teilweise",
+   "app_hinweis": "Monatsdatei von rund 1 MB; ein Leser für .xlsx fehlt in der App (XlsLeser kann nur .xls).",
+   "weg": "moeglich",
+   "rang": 10,
+   "app_aufwand": "groß",
+   "eingabe_manuell": true,
+   "eingaben": [
+    "https://www.eia.gov/outlooks/steo/xls/STEO_m.xlsx"
+   ],
+   "hinweis": "Aufruf: python -I tools/daten/oel_welt.py bauen --steo=<STEO_m.xlsx>. OPEC+-Quoten bleiben leer (Handeintrag in QUOTEN).",
+   "erzeuger": "tools/daten/oel_welt.py"
+  },
+  {
+   "kennung": "personen_kongress",
+   "titel": "Kongress-Personen (Partei, Ausschüsse)",
+   "dateien": [
+    "copytrading/personen.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 91,
+   "quelle": "unitedstates/congress-legislators (CC0, GitHub Pages), Partei weiterer Regierungsmitglieder aus Wikidata",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Die App ruft die Listen nicht ab. Mitglieder (copytrading/kongress.json) liefert tools/aktualisieren.py, Ausschüsse und Parteien (copytrading/personen.json) liefert tools/copytrading/personen.py, die Portraets (assets/copytrading/kongress) liefert tools/copytrading/kongress_bilder.py beim Bauen.",
+   "weg": "vorhanden_teilweise",
+   "rang": 10,
+   "app_aufwand": "klein",
+   "eingabe_manuell": true,
+   "eingaben": [
+    "https://unitedstates.github.io/congress-legislators/legislators-current.json",
+    "https://unitedstates.github.io/congress-legislators/committee-membership-current.json",
+    "https://unitedstates.github.io/congress-legislators/committees-current.json"
+   ],
+   "hinweis": "Aufruf: python -I tools/copytrading/personen.py <Ordner mit den drei Dateien> app/src/main/assets/copytrading/personen.json. Danach tools/copytrading/regierung_bilder.py (Wikidata, ergänzt x). Die Erzeuger laden nicht selbst; die drei Dateien müssen im Ordner liegen.",
+   "erzeuger": "tools/copytrading/personen.py"
+  },
+  {
+   "kennung": "politik",
+   "titel": "Länder-Politik (Factbook und Wikidata)",
+   "dateien": [
+    "globus/politik.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/politik/bauen.py",
+    "--roh",
+    "{zwischen}/politik"
+   ],
+   "turnus_tage": 91,
+   "quelle": "CIA World Factbook (GitHub-Archiv factbook.json, eingefroren), Wikidata Action API (CC0), Behörden aus tools/politik/behoerden.json",
+   "hosts": [
+    "raw.githubusercontent.com",
+    "api.github.com",
+    "www.wikidata.org"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Über 200 Länderdateien plus Wikidata-Abfragen; Dienst für Factbook-Archiv wird nicht fortgeschrieben.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "app_aufwand": "groß",
+   "hinweis": "Antworten liegen in --roh und werden beim nächsten Lauf wiederverwendet. tools/politik/behoerden.py erneuert behoerden.json getrennt (BIS, IOSCO, ISO 10383 und weitere, 3 s Pause, bei 403 Abbruch).",
+   "erzeuger": "tools/politik/bauen.py"
+  },
+  {
+   "kennung": "rohstoffe",
+   "titel": "Rohstoffe: Förderung und Werte je Land",
+   "dateien": [
+    "welt/rohstoffe.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 365,
+   "quelle": "USGS Mineral Commodity Summaries 2026 (PDF), Weltbank Pink Sheet, World Nuclear Association, EIA Uranium Marketing Report",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "PDF-Tabellen je Rohstoff; Auswertung mit PyMuPDF.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "app_aufwand": "groß",
+   "eingabe_manuell": true,
+   "hinweis": "Aufruf: python tools/daten/rohstoffe.py bauen --mcs=<Ordner mit mcs2026-*.pdf> --preise=<CMO-Historical-Data-Annual.xlsx> --wna=<wna.html>. Ohne -I (pymupdf). Eingabedateien müssen vorab geladen sein.",
+   "erzeuger": "tools/daten/rohstoffe.py"
+  },
+  {
+   "kennung": "schulden",
+   "titel": "Schuldentragfähigkeit (Weltbank)",
+   "dateien": [
+    "globus/schulden.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/schulden.py",
+    "holen",
+    "{zwischen}/schulden"
+   ],
+   "turnus_tage": 365,
+   "quelle": "Weltbank World Development Indicators (CC BY 4.0), sechs Reihen",
+   "hosts": [
+    "api.worldbank.org"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "teilweise",
+   "app_hinweis": "Weltbank-Abruf vorhanden (AppState.weltbank, Weltbank.kt, mrnev=1); es fehlen Wachstums- und Reserven-Rechnung (zwei Jahre, BIP in USD).",
+   "weg": "moeglich",
+   "rang": 10,
+   "app_aufwand": "mittel",
+   "folgebefehle": [
+    [
+     "{python}",
+     "-I",
+     "tools/daten/schulden.py",
+     "bauen",
+     "{zwischen}/schulden",
+     "--stand={stand}"
+    ]
+   ],
+   "hinweis": "bauen prüft die Lizenz je Reihe (CC BY-4.0) und bricht sonst ab.",
+   "erzeuger": "tools/daten/schulden.py"
+  },
+  {
+   "kennung": "sec_investoren",
+   "titel": "13F-Investoren (letzte zwei Quartale)",
+   "dateien": [
+    "copytrading/investoren.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/sec/investoren_holen.py",
+    "--ordner",
+    "{zwischen}/investoren",
+    "--stand",
+    "{stand}"
+   ],
+   "turnus_tage": 91,
+   "quelle": "SEC EDGAR, Form 13F-HR (data.sec.gov submissions, Bestandstabellen)",
+   "hosts": [
+    "data.sec.gov",
+    "www.sec.gov"
+   ],
+   "kennung_noetig": true,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "teilweise",
+   "app_hinweis": "Die App prüft nur, ob eine neuere Meldung existiert (Copytrading.kt, Edgar13f.kt); die Bestandslisten gibt die SEC nur mit Kontaktkennung heraus.",
+   "weg": "teilweise",
+   "rang": 10,
+   "app_aufwand": "groß",
+   "hinweis": "Umgebungsvariable SEC_KENNUNG (optional, sonst Platzhalter-Chrome-Kennung), SEC_MAX_JE_SEKUNDE Vorgabe 2, bei 403/429 Abbruch. Ziel Vorgabe: app/src/main/assets/copytrading/investoren.json. Anleger 'scion' ist geschützt. Meldefrist 45 Tage nach Quartalsende.",
+   "erzeuger": "tools/sec/investoren_holen.py"
+  },
+  {
+   "kennung": "staatsgeld_eu",
+   "titel": "Zahlungen des EU-Haushalts je Firma",
+   "dateien": [
+    "firmen/staatsgeld-eu.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/staatsgeld_eu.py",
+    "app/src/main/assets/firmen/staatsgeld-eu.json",
+    "{zwischen}/fts"
+   ],
+   "turnus_tage": 365,
+   "quelle": "Financial Transparency System der EU-Kommission (JJJJ_FTS_dataset_en.xlsx, CC BY 4.0)",
+   "hosts": [
+    "ec.europa.eu"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Je Jahr rund 15 MB gepackt; Staatsgeld.europa liest nur die mitgelieferte Datei.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "app_aufwand": "groß",
+   "hinweis": "Rohdateien im Arbeitsordner, nicht einchecken. Braucht katalog.json.",
+   "erzeuger": "tools/daten/staatsgeld_eu.py"
+  },
+  {
+   "kennung": "ucdp",
+   "titel": "Bewaffnete Konflikte je Land und Jahr (UCDP)",
+   "dateien": [
+    "globus/konflikte-reihe.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/ucdp_reihe.py",
+    "holen",
+    "{zwischen}/ucdp"
+   ],
+   "turnus_tage": 365,
+   "quelle": "UCDP/PRIO Armed Conflict Dataset v26.1 (Uppsala, CC BY 4.0, Zip)",
+   "hosts": [
+    "ucdp.uu.se"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Zip mit CSV, versionierter Dateiname; jährlich neue Fassung.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "folgebefehle": [
+    [
+     "{python}",
+     "-I",
+     "tools/daten/ucdp_reihe.py",
+     "bauen",
+     "{zwischen}/ucdp",
+     "--stand={stand}"
+    ]
+   ],
+   "erzeuger": "tools/daten/ucdp_reihe.py"
+  },
+  {
+   "kennung": "warn_rueckblick",
+   "titel": "Rückblicke: Warnzeichen, Zeichen, Kursmuster",
+   "dateien": [
+    "indikatoren/warnzeichen_rueckblick.json",
+    "indikatoren/zeichen_rueckblick.json",
+    "indikatoren/kursmuster.json"
+   ],
+   "befehl": [
+    "{python}",
+    "tools/warnrueckblick/holen.py",
+    "{zwischen}/warn"
+   ],
+   "turnus_tage": 91,
+   "quelle": "Yahoo (^GSPC, ^GDAXI und weitere), US-Finanzministerium, BLS, Chicago Fed, Shiller, OECD über DBnomics, EIA, DOL, Federal Reserve Board, BEA",
+   "hosts": [
+    "query1.finance.yahoo.com",
+    "home.treasury.gov",
+    "api.bls.gov",
+    "api.data.chicagofed.org",
+    "shillerdata.com",
+    "api.db.nomics.world",
+    "www.eia.gov",
+    "oui.doleta.gov",
+    "www.federalreserve.gov",
+    "apps.bea.gov"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Rechnung steht in Gradle-Werkzeugen (desktop/); Rückblicke ändern sich nur bei neuem Hoch oder Tief.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "app_aufwand": "groß",
+   "folgebefehle": [
+    [
+     "{gradlew}",
+     ":desktop:warnzeichenRueckblick",
+     "-Pdaten={zwischen}/warn"
+    ],
+    [
+     "{gradlew}",
+     ":desktop:zeichenRueckblick",
+     "-Pdaten={zwischen}/warn"
+    ],
+    [
+     "{gradlew}",
+     ":desktop:kursmuster",
+     "-Pdaten={zwischen}/warn"
+    ]
+   ],
+   "hinweis": "Ohne -I (xlrd). Ordner enthält Zeilendateien JJJJ-MM-TT,Wert. Gradle-Aufgaben schreiben nach app/src/main/assets/indikatoren (kursmuster auch halbjahr.json). FRED wird bewusst nicht benutzt. Dieselben Rohreihen speisen weisheiten.json (nicht im Bündel).",
+   "erzeuger": "tools/warnrueckblick/holen.py + Gradle (desktop)"
+  },
+  {
+   "kennung": "zulieferer",
+   "titel": "Zulieferer aus Großkundenangaben der Jahresberichte",
+   "dateien": [
+    "netz/zulieferer.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 365,
+   "quelle": "SEC Financial Statement and Notes Data Sets (zwölf Monats-Zips) und company_tickers.json",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Zwölf Zips mit XBRL-Anhangsangaben; NetzAuto holt Großkunden nur je Firma live.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "app_aufwand": "groß",
+   "eingabe_manuell": true,
+   "eingaben": [
+    "https://www.sec.gov/files/company_tickers.json"
+   ],
+   "hinweis": "Aufruf: python -I tools/daten/zulieferer.py bauen --notes=<Ordner mit den Monats-Zips> --kuerzel=<company_tickers.json> --stand=JJJJ-MM-TT. Zips müssen vorab geladen sein.",
+   "erzeuger": "tools/daten/zulieferer.py"
+  },
+  {
+   "kennung": "anlagen",
+   "titel": "Bergwerke: Kapazität je Unternehmen",
+   "dateien": [
+    "welt/anlagen.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 365,
+   "quelle": "USGS Minerals Yearbook 2024 Vol. III, Tabelle Facilities (CSV, gemeinfrei)",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Zuordnung zu Katalogaktien nach strengen Regeln; CSV nur im Archiv der USGS.",
+   "weg": "nur_buendel",
+   "rang": 20,
+   "app_aufwand": "mittel",
+   "eingabe_manuell": true,
+   "hinweis": "Aufruf: python -I tools/daten/anlagen.py bauen --myb=<Ordner mit 2024MYBv3_Facilities_table.csv>. Braucht katalog.json.",
+   "erzeuger": "tools/daten/anlagen.py"
+  },
+  {
+   "kennung": "gold",
+   "titel": "Goldbestand der Zentralbanken",
+   "dateien": [
+    "welt/gold.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/goldreserven.py",
+    "holen",
+    "{zwischen}/gold"
+   ],
+   "turnus_tage": 30,
+   "quelle": "IWF International Reserves and Foreign Currency Liquidity (IRFCL), SDMX",
+   "hosts": [
+    "api.imf.org"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "teilweise",
+   "app_hinweis": "Ein Abruf, Ergebnis nur rund 6 KB; die App liest die Datei (GoldReserven.lesen), holt aber nichts vom IWF und parst kein SDMX-XML.",
+   "weg": "moeglich",
+   "rang": 20,
+   "app_aufwand": "mittel",
+   "folgebefehle": [
+    [
+     "{python}",
+     "-I",
+     "tools/daten/goldreserven.py",
+     "bauen",
+     "{zwischen}/gold"
+    ]
+   ],
+   "hinweis": "holt Monatswerte ab 25 Monaten vor heute nach <Ordner>/irfcl.xml; Ländernamen aus welt/energie.json, daher nach energie.",
+   "erzeuger": "tools/daten/goldreserven.py"
+  },
+  {
+   "kennung": "institutionen",
+   "titel": "Institutionen, Börsenprofil und Parteien",
+   "dateien": [
+    "globus/institutionen.json",
+    "globus/boersen.json",
+    "globus/parteien.json"
+   ],
+   "befehl": [
+    "{python}",
+    "tools/politik/institutionen.py",
+    "--roh",
+    "{zwischen}/politik",
+    "--cache",
+    "{zwischen}/institutionen"
+   ],
+   "turnus_tage": 365,
+   "quelle": "CIA World Factbook, V-Dem über Our World in Data, CBIE (Harvard Dataverse), CHES, ParlGov, Global Party Survey, ISO 10383, IANA, Wikipedia; dazu Seed-Dateien von Hand",
+   "hosts": [
+    "ourworldindata.org",
+    "dataverse.harvard.edu",
+    "github.com",
+    "parlgov.org",
+    "www.chesdata.eu",
+    "www.globalpartysurvey.org",
+    "www.iso20022.org",
+    "data.iana.org",
+    "web.pdx.edu",
+    "en.wikipedia.org",
+    "api.worldbank.org",
+    "raw.githubusercontent.com"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Viele Quellen und Seed-Dateien; kein einheitlicher kleiner Abruf.",
+   "weg": "nur_buendel",
+   "rang": 20,
+   "app_aufwand": "groß",
+   "hinweis": "Ohne -I, weil boersenluecken.py optional xlrd braucht. Seed-Dateien (institutionen-seed.json, boersen-seed.json, regierung.json) sind Handpflege. --roh gleich dem Ordner von politik (Factbook).",
+   "erzeuger": "tools/politik/institutionen.py"
+  },
+  {
+   "kennung": "sec_gesamt13f",
+   "titel": "13F-Gesamtbild aller Melder",
+   "dateien": [
+    "copytrading/gesamt13f.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/sec/form13f_gesamt.py",
+    "."
+   ],
+   "turnus_tage": 91,
+   "quelle": "SEC Form 13F Data Sets (zwei jüngste Quartals-Zips)",
+   "hosts": [
+    "www.sec.gov"
+   ],
+   "kennung_noetig": true,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Zwei Zips mit Hunderttausenden Zeilen, nur mit Kontaktkennung; Rechnung zu groß fürs Gerät.",
+   "weg": "nur_buendel",
+   "rang": 20,
+   "app_aufwand": "groß",
+   "hinweis": "Zips im Zwischenspeicher (TRYFOLIO_CACHE, sonst Temp/tryfolio-cache/13f). Braucht copytrading/investoren.json (CUSIP-Zuordnung) und katalog.json, daher nach sec_investoren. Argument ist die Repo-Wurzel.",
+   "erzeuger": "tools/sec/form13f_gesamt.py"
+  },
+  {
+   "kennung": "sec_cluster",
+   "titel": "Insider-Cluster-Rückschau",
+   "dateien": [
+    "copytrading/cluster.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/sec/cluster_rueckschau.py",
+    "{zwischen}/sec-insider.json",
+    "app/src/main/assets/copytrading/cluster.json",
+    "{zwischen}/cluster-kurse.json"
+   ],
+   "turnus_tage": 91,
+   "quelle": "Eingabe sec-insider.json im Zwischenspeicher (SEC Form 4) plus Yahoo-Tagesschlusskurse und S&P 500",
+   "hosts": [
+    "query1.finance.yahoo.com"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Je Cluster-Aktie ein Yahoo-Abruf über 5 Jahre; Rückblick, kein Live-Inhalt.",
+   "weg": "nur_buendel",
+   "rang": 30,
+   "app_aufwand": "groß",
+   "hinweis": "Braucht eine Arbeitsdatei sec-insider.json im Zwischenspeicher (Form-4-Meldungen, gebaut mit tools/sec/holen.py, nicht in den Assets). Kein SEC-Abruf, daher keine SEC_KENNUNG.",
+   "erzeuger": "tools/sec/cluster_rueckschau.py"
+  },
+  {
+   "kennung": "wipo_innovation",
+   "titel": "WIPO: Global Innovation Index",
+   "dateien": [
+    "globus/ranglisten-wipo.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/wipo_innovation.py",
+    "holen",
+    "{zwischen}/wipo_innovation"
+   ],
+   "turnus_tage": 365,
+   "quelle": "WIPO, Global Innovation Index (CC BY 4.0)",
+   "hosts": [
+    "www.wipo.int"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Kleine Datei im Datenbündel, die App holt nichts selbst.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "app_aufwand": "klein",
+   "folgebefehle": [
+    [
+     "{python}",
+     "-I",
+     "tools/daten/wipo_innovation.py",
+     "bauen",
+     "{zwischen}/wipo_innovation",
+     "--stand={stand}"
+    ]
+   ],
+   "hinweis": "Erscheint im September. URL und AUSGABE im Skript auf das neue Jahr setzen; --stand ist das Datum der Datei laut Quelle.",
+   "erzeuger": "tools/daten/wipo_innovation.py"
+  },
+  {
+   "kennung": "damodaran_laender",
+   "titel": "Damodaran: Länderrisikoprämie",
+   "dateien": [
+    "globus/laenderpraemie.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/damodaran_laender.py",
+    "holen",
+    "{zwischen}/damodaran_laender"
+   ],
+   "turnus_tage": 182,
+   "quelle": "Aswath Damodaran, NYU Stern (ctryprem.xlsx, freie Nutzung mit Nennung)",
+   "hosts": [
+    "pages.stern.nyu.edu"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Kleine Datei im Datenbündel, die App holt nichts selbst.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "app_aufwand": "klein",
+   "folgebefehle": [
+    [
+     "{python}",
+     "-I",
+     "tools/daten/damodaran_laender.py",
+     "bauen",
+     "{zwischen}/damodaran_laender",
+     "--stand={stand}"
+    ]
+   ],
+   "hinweis": "Aktualisierung im Januar und im Juli. BEZUG im Skript auf den Monat setzen; --stand ist das Datum der Datei laut Quelle.",
+   "erzeuger": "tools/daten/damodaran_laender.py"
+  },
+  {
+   "kennung": "fatf_listen",
+   "titel": "FATF: graue und schwarze Liste",
+   "dateien": [
+    "globus/fatf.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/fatf_listen.py",
+    "holen",
+    "{zwischen}/fatf_listen"
+   ],
+   "turnus_tage": 122,
+   "quelle": "FATF (CC BY 4.0), Jurisdictions under Increased Monitoring und High-Risk Jurisdictions subject to a Call for Action",
+   "hosts": [
+    "www.fatf-gafi.org"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Kleine Datei im Datenbündel, die App holt nichts selbst.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "app_aufwand": "klein",
+   "folgebefehle": [
+    [
+     "{python}",
+     "-I",
+     "tools/daten/fatf_listen.py",
+     "bauen",
+     "{zwischen}/fatf_listen"
+    ]
+   ],
+   "hinweis": "Listen im Februar, Juni und Oktober. Die Adressen in SEITEN tragen Monat und Jahr und müssen angepasst werden; bei 403 oder 429 aufhören.",
+   "erzeuger": "tools/daten/fatf_listen.py"
+  },
+  {
+   "kennung": "etrx_zoll",
+   "titel": "ETRX: effektiver US-Zollsatz je Herkunftsland",
+   "dateien": [
+    "globus/zoll-us.json"
+   ],
+   "befehl": [
+    "{python}",
+    "-I",
+    "tools/daten/etrx_zoll.py",
+    "holen",
+    "{zwischen}/etrx_zoll"
+   ],
+   "turnus_tage": 91,
+   "quelle": "ETRX (etrxindex.com, CC BY 4.0), Zahlen des US Census Bureau",
+   "hosts": [
+    "huggingface.co"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Kleine Datei im Datenbündel, die App holt nichts selbst. Das ZIP der Quelle ist rund 19 MB groß.",
+   "weg": "nur_buendel",
+   "rang": 10,
+   "app_aufwand": "klein",
+   "folgebefehle": [
+    [
+     "{python}",
+     "-I",
+     "tools/daten/etrx_zoll.py",
+     "bauen",
+     "{zwischen}/etrx_zoll",
+     "--stand={stand}"
+    ]
+   ],
+   "hinweis": "Die Quelle erscheint monatlich mit rund zwei Monaten Verzug; --stand ist das Aufbaudatum laut manifest.json im ZIP.",
+   "erzeuger": "tools/daten/etrx_zoll.py"
+  },
+  {
+   "kennung": "kongress_mitglieder",
+   "titel": "Kongress-Mitglieder (Abgeordnete und Senatoren)",
+   "dateien": [
+    "copytrading/kongress.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 91,
+   "quelle": "unitedstates/congress-legislators (CC0, GitHub Pages)",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "Die App ruft die Listen nicht ab. Porträts liefert tools/copytrading/kongress_bilder.py beim Bauen.",
+   "weg": "vorhanden_teilweise",
+   "rang": 10,
+   "eingabe_manuell": true,
+   "eingaben": [
+    "https://unitedstates.github.io/congress-legislators/legislators-current.json",
+    "https://unitedstates.github.io/congress-legislators/legislators-historical.json"
+   ],
+   "hinweis": "Aufruf: python -I tools/copytrading/kongress.py <Ordner mit den beiden Dateien> app/src/main/assets/copytrading/kongress.json [JJJJ-MM-TT]. Die Gruppe kongress in tools/aktualisieren.py lädt die Dateien selbst und ruft danach kongress_bilder.py.",
+   "erzeuger": "tools/copytrading/kongress.py"
+  },
+  {
+   "kennung": "senat",
+   "titel": "Senat: Wertpapiergeschäfte der Senatorinnen und Senatoren",
+   "dateien": [
+    "copytrading/senat.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 7,
+   "quelle": "kadoa-org/congress-trading-monitor (MIT), amtliche Senate-eFD-Daten",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "",
+   "weg": "vorhanden_teilweise",
+   "rang": 10,
+   "eingabe_manuell": true,
+   "eingaben": [
+    "https://raw.githubusercontent.com/kadoa-org/congress-trading-monitor/main/public/data/trades.json"
+   ],
+   "hinweis": "Die Datei entsteht in tools/aktualisieren.py (python -I tools/aktualisieren.py --nur senat): Der Spiegel wird mit dem vorhandenen Bestand vereint. Alternativ tools/senat/holen.py (python tools/senat/holen.py --jahre 3 --aus <senat.json>, liest efdsearch.senate.gov).",
+   "erzeuger": "tools/aktualisieren.py (Gruppe senat), tools/senat/holen.py"
+  },
+  {
+   "kennung": "haus",
+   "titel": "Repräsentantenhaus: Transaktionsmeldungen",
+   "dateien": [
+    "copytrading/haus.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 30,
+   "quelle": "Clerk of the House, Periodic Transaction Reports (amtlich, öffentlich)",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "",
+   "weg": "vorhanden_teilweise",
+   "rang": 10,
+   "eingabe_manuell": true,
+   "hinweis": "Aufruf: TRYFOLIO_HAUS=<Arbeitsordner> ./gradlew :desktop:test --tests '*HausSammlung' (Gradle-Werkzeug in desktop/src/test, ein zweiter Lauf lädt nur Neues). Danach haus.json und vermoegen.json aus dem Arbeitsordner nach app/src/main/assets/copytrading kopieren. Beschreibung in tools/washington/README.md.",
+   "erzeuger": "desktop/src/test/kotlin/app/tryfolio/desktop/HausSammlung.kt"
+  },
+  {
+   "kennung": "vermoegen",
+   "titel": "Repräsentantenhaus: Jahresmeldungen (Vermögensspannen)",
+   "dateien": [
+    "copytrading/vermoegen.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 365,
+   "quelle": "Clerk of the House, Financial Disclosure Reports (amtlich, öffentlich)",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "",
+   "weg": "vorhanden_teilweise",
+   "rang": 10,
+   "eingabe_manuell": true,
+   "hinweis": "Entsteht im selben Lauf wie haus.json (Gradle-Werkzeug HausSammlung), die Jahresmeldungen kommen einmal im Jahr.",
+   "erzeuger": "desktop/src/test/kotlin/app/tryfolio/desktop/HausSammlung.kt"
+  },
+  {
+   "kennung": "regierung",
+   "titel": "Regierung: Meldungen und Vermögen des Präsidenten und weiterer Mitglieder",
+   "dateien": [
+    "copytrading/regierung.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 91,
+   "quelle": "Office of Government Ethics, Form 278e und 201 (amtlich, öffentlich)",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "",
+   "weg": "vorhanden_teilweise",
+   "rang": 10,
+   "eingabe_manuell": true,
+   "hinweis": "Die PDFs der Meldungen müssen vorab geladen sein. Schritte und Aufrufe: tools/praesident/README.md und tools/politik. Parteien weiterer Mitglieder und Porträts ergänzt tools/copytrading/regierung_bilder.py (Wikidata).",
+   "erzeuger": "tools/praesident und tools/copytrading/regierung_bilder.py"
+  },
+  {
+   "kennung": "entlassungen",
+   "titel": "Entlassungsmeldungen nach dem WARN Act je Firma",
+   "dateien": [
+    "behoerden/entlassungen.json"
+   ],
+   "befehl": [
+    "{python}",
+    "tools/washington/entlassungen.py",
+    "app/src/main/assets/katalog.json",
+    "app/src/main/assets/behoerden/entlassungen.json"
+   ],
+   "turnus_tage": 30,
+   "quelle": "WARN Feed (APVentureEngine/warn-act-notices, CC BY 4.0), gesammelt aus den Listen der Arbeitsbehörden der Bundesstaaten",
+   "hosts": [
+    "raw.githubusercontent.com"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "teilweise",
+   "app_hinweis": "Die App ergänzt Texas live über data.texas.gov.",
+   "weg": "vorhanden",
+   "rang": 10,
+   "hinweis": "Ohne -I: Das Skript lädt namen.py aus seinem eigenen Ordner. Beschreibung in tools/washington/README.md.",
+   "erzeuger": "tools/washington/entlassungen.py"
+  },
+  {
+   "kennung": "lobbying",
+   "titel": "Lobbying-Meldungen (LD-2) des Repräsentantenhauses je Firma",
+   "dateien": [
+    "behoerden/lobbying.json"
+   ],
+   "befehl": [
+    "{python}",
+    "tools/washington/lobbying.py",
+    "app/src/main/assets/katalog.json",
+    "{zwischen}/lobbying",
+    "app/src/main/assets/behoerden/lobbying.json"
+   ],
+   "turnus_tage": 91,
+   "quelle": "Clerk of the House, Quartalsdateien unter disclosurespreview.house.gov/data/LD (amtlich, öffentlich)",
+   "hosts": [
+    "disclosurespreview.house.gov"
+   ],
+   "kennung_noetig": false,
+   "netz": true,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "",
+   "weg": "vorhanden",
+   "rang": 10,
+   "hinweis": "Ohne -I: Das Skript lädt namen.py aus seinem eigenen Ordner und legt das Zwischenverzeichnis selbst an. Beschreibung in tools/washington/README.md.",
+   "erzeuger": "tools/washington/lobbying.py"
+  },
+  {
+   "kennung": "finder_top20",
+   "titel": "Rückblick: Top 20 je Monatsende",
+   "dateien": [
+    "indikatoren/finder_top20.json"
+   ],
+   "befehl": null,
+   "turnus_tage": 35,
+   "quelle": "Berechnet aus Katalog, Insider-Meldungen, Indexmitgliedern und Kursen; Abschlüsse aus SEC companyfacts",
+   "hosts": [],
+   "kennung_noetig": false,
+   "netz": false,
+   "handpflege": false,
+   "app_selbst": "nein",
+   "app_hinweis": "",
+   "weg": "vorhanden_teilweise",
+   "rang": 10,
+   "eingabe_manuell": true,
+   "hinweis": "Aufruf: ./gradlew :desktop:finderTop20 [-Pcache=<Ordner>] [-Pfacts=<companyfacts.zip>]. Alte Stichtage bleiben eingefroren, neue kommen dazu. Fälligkeit prüft tools/finder_top20_faellig.py.",
+   "erzeuger": "desktop FinderTop20Bauen (Gradle-Aufgabe finderTop20)"
+  }
+ ],
+ "ausserhalb_des_buendels": []
+}

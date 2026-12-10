@@ -1,0 +1,583 @@
+{
+ "dateien": {
+  "analysten/haeuser.json": {
+   "bytes": 14469,
+   "fassung": 1,
+   "minApp": "0.77",
+   "schema": 1,
+   "sha256": "86bb0df90623784349efed1fa4170a52e7ff0abc2d8589f0d118897895c4c448",
+   "stand": "2026-11-11"
+  },
+  "behoerden/entlassungen.json": {
+   "bytes": 63256,
+   "fassung": 1,
+   "minApp": "0.83",
+   "schema": 1,
+   "sha256": "33c2160bedfe15a86d6820afe57f178ec02c98fef1b9d34605a5cc07afce3056",
+   "stand": "2026-11-23"
+  },
+  "behoerden/lobbying.json": {
+   "bytes": 398678,
+   "fassung": 2,
+   "minApp": "0.83",
+   "schema": 1,
+   "sha256": "bc6764a27899af6a59e37ac88b65c14ec7fdb505a8e2e4490e13fab4b622238d",
+   "stand": "2026-11-29"
+  },
+  "copytrading/amt.json": {
+   "bytes": 155,
+   "fassung": 1,
+   "minApp": "0.73",
+   "schema": 1,
+   "sha256": "fe8af07fda6f50f27e601acb3045552faf566d5f930a2d4d5329dbcc42d003c6",
+   "stand": "2026-11-09"
+  },
+  "copytrading/cluster.json": {
+   "bytes": 944,
+   "fassung": 2,
+   "minApp": "0.76",
+   "schema": 1,
+   "sha256": "e42f2133ce77a7d84c339c7445db38c14d87f5f3559c42dc8433c616535fde1c",
+   "stand": "2026-09-30"
+  },
+  "copytrading/gesamt13f.json": {
+   "bytes": 498227,
+   "fassung": 3,
+   "minApp": "0.77",
+   "schema": 1,
+   "sha256": "bedcb75cd5bb2279895781f056d8226fc54c5eaa2b0f9f5fd0c2526320267421",
+   "stand": "2026-12-08"
+  },
+  "copytrading/haus.json": {
+   "bytes": 1976777,
+   "fassung": 1,
+   "minApp": "0.83",
+   "schema": 1,
+   "sha256": "b856c1272f6495737806b8310a197a341a9dfbc093ea668cc15fd559aad9e6d9",
+   "stand": "2026-10-28"
+  },
+  "copytrading/investoren.json": {
+   "bytes": 1042342,
+   "fassung": 2,
+   "minApp": "0.73",
+   "schema": 1,
+   "sha256": "1610631f3a41d9a0ae8aea69f0aa2474d4f9497cb651adfacbf1a77f7418ef41",
+   "stand": "2026-11-18"
+  },
+  "copytrading/kongress.json": {
+   "bytes": 75339,
+   "fassung": 1,
+   "minApp": "0.83",
+   "schema": 1,
+   "sha256": "fa9498ab57e6c60c4bd419b1c6cfb77f5268700b0e92aa560233a575d772702d",
+   "stand": "2026-11-23"
+  },
+  "copytrading/personen.json": {
+   "bytes": 79966,
+   "fassung": 2,
+   "minApp": "0.73",
+   "schema": 1,
+   "sha256": "7ec22e9a4f146475c0eec55fabcfc7296f698b1da3ccf85e167958b2f1e36138",
+   "stand": "2026-11-23"
+  },
+  "copytrading/regierung.json": {
+   "bytes": 3438982,
+   "fassung": 1,
+   "minApp": "0.83",
+   "schema": 1,
+   "sha256": "c8e39ceea52a35f69269ac7fb82a3db6d880a61a510a7782c251b8ad66cef24b",
+   "stand": "2026-10-23"
+  },
+  "copytrading/senat.json": {
+   "bytes": 523949,
+   "fassung": 2,
+   "minApp": "0.83",
+   "schema": 1,
+   "sha256": "14157a9e2e27e66996ba1088b144216a1255d16addd24f4dd98d310a3be4fb80",
+   "stand": "2026-11-20"
+  },
+  "copytrading/vermoegen.json": {
+   "bytes": 48248,
+   "fassung": 1,
+   "minApp": "0.83",
+   "schema": 1,
+   "sha256": "eba7a0a8b19a630a49b0e391f12d0fa43b2ed880e696cd7d58b6128f8b6e2ae7",
+   "stand": "2026-11-04"
+  },
+  "durchbrueche/inhalt.json": {
+   "bytes": 99255,
+   "fassung": 2,
+   "minApp": "0.73",
+   "schema": 1,
+   "sha256": "bf22e0c7816b8875f289597977d1a371199ec7086241cc011c18183e5a86d80e",
+   "stand": "2026-11-10"
+  },
+  "etf-abstand.json": {
+   "bytes": 301819,
+   "fassung": 1,
+   "minApp": "0.78",
+   "schema": 1,
+   "sha256": "81d6fd65aca76ee6c7254154b224ca845bcfd760482496f5f2aea89f9aeef363",
+   "stand": "2026-11-12"
+  },
+  "firmen/emissionen-eu.json": {
+   "bytes": 41092,
+   "fassung": 1,
+   "minApp": "0.79",
+   "schema": 1,
+   "sha256": "1c4914e4b675da4651dd81c0b637c3a4ac2d026eaa78c69ef14a77bcebdd9a11",
+   "stand": "2026-11-14"
+  },
+  "firmen/emissionen.json": {
+   "bytes": 888751,
+   "fassung": 2,
+   "minApp": "0.79",
+   "schema": 1,
+   "sha256": "cc735e593d500227e3bc4703bc0e05d99f00ea3dd1570706eb1f0262cd62986a",
+   "stand": "2026-11-13"
+  },
+  "firmen/staatsgeld-eu.json": {
+   "bytes": 28868,
+   "fassung": 1,
+   "minApp": "0.79",
+   "schema": 1,
+   "sha256": "b0a24a2618c094c3b8ae2d1638757f600fd21a73b275cc1babd485b1cee5e544",
+   "stand": "2026-11-14"
+  },
+  "globus/bigmac.json": {
+   "bytes": 17045,
+   "fassung": 1,
+   "minApp": "0.78",
+   "schema": 1,
+   "sha256": "ad173a150f1a95c0c8e6460418b95953e5a924f2b34b0441749c6d9534e37df3",
+   "stand": "2026-11-12"
+  },
+  "globus/boersen.json": {
+   "bytes": 80232,
+   "fassung": 1,
+   "minApp": "0.81",
+   "schema": 1,
+   "sha256": "1532fe91f422242d3879d591b6a2272186756190e22d108b05e017e4e6a22af7",
+   "stand": "2026-11-14"
+  },
+  "globus/ersatz.json": {
+   "bytes": 1693,
+   "fassung": 1,
+   "minApp": "0.73",
+   "schema": 1,
+   "sha256": "238fe877c39c61ce9810c2a6f2340a8e54c14ab6d7fe8db0ce4f382b3ace6a6d",
+   "stand": "2026-11-09"
+  },
+  "globus/etf-laender.json": {
+   "bytes": 2769,
+   "fassung": 1,
+   "minApp": "0.73",
+   "schema": 1,
+   "sha256": "e1291bb44057359cf6501d2547fe8836a1eeed46067180c0eb178d8baaa73910",
+   "stand": "2026-10-30"
+  },
+  "globus/fatf.json": {
+   "bytes": 667,
+   "fassung": 1,
+   "minApp": "0.84",
+   "schema": 1,
+   "sha256": "e3abaf2ecd2ecf926a37595d1e047f424a0b5b3ba85d13233c836e13d4be3679",
+   "stand": "2026-10-30"
+  },
+  "globus/firmen-privat.json": {
+   "bytes": 10249,
+   "fassung": 2,
+   "minApp": "0.73",
+   "schema": 1,
+   "sha256": "e52035e42ea023638cdd431b3a14179c682a3a118f24296979370258d25fe971",
+   "stand": "2026-11-06"
+  },
+  "globus/firmen.json": {
+   "bytes": 55684,
+   "fassung": 2,
+   "minApp": "0.73",
+   "schema": 1,
+   "sha256": "63eef017144a729f779e01b08554fc3d41c3da254d9f5cbd978caa6818f897b6",
+   "stand": "2026-11-06"
+  },
+  "globus/hauspreise.json": {
+   "bytes": 59274,
+   "fassung": 1,
+   "minApp": "0.78",
+   "schema": 1,
+   "sha256": "003c7d04b8b3faa3ae7659b418ef9c0e48ac360ef1dbe390286c5f6e7fde771d",
+   "stand": "2026-11-12"
+  },
+  "globus/institutionen.json": {
+   "bytes": 23989,
+   "fassung": 1,
+   "minApp": "0.81",
+   "schema": 1,
+   "sha256": "257babcfcace930198a80c89c92fdbe59316faa15e653c514db5f7ee22fb21b3",
+   "stand": "2026-11-14"
+  },
+  "globus/konflikte-reihe.json": {
+   "bytes": 31390,
+   "fassung": 1,
+   "minApp": "0.79",
+   "schema": 1,
+   "sha256": "e7a17e7ca696d7b9a3c4609471df361871a6d9fcb695d773d83581ab6d5cb31e",
+   "stand": "2026-11-14"
+  },
+  "globus/konflikte.json": {
+   "bytes": 3806,
+   "fassung": 1,
+   "minApp": "0.73",
+   "schema": 1,
+   "sha256": "600a4bdd1d47f14edc5dc37d86b2830137280328280133d966c2f53ed68e2399",
+   "stand": "2026-11-09"
+  },
+  "globus/laenderdaten.json": {
+   "bytes": 26037,
+   "fassung": 1,
+   "minApp": "0.73",
+   "schema": 1,
+   "sha256": "6ac2c5d23ce5520720d91419968855d9f17af224a22330288b3eb5131b01cc0c",
+   "stand": "2026-11-06"
+  },
+  "globus/laenderpraemie.json": {
+   "bytes": 4814,
+   "fassung": 1,
+   "minApp": "0.84",
+   "schema": 1,
+   "sha256": "48b71fcff31cf84e160145c32d8d631ee4ab7df569d92a5375b1ca4551859376",
+   "stand": "2026-02-16"
+  },
+  "globus/langreihen.json": {
+   "bytes": 27908,
+   "fassung": 3,
+   "minApp": "0.78",
+   "schema": 1,
+   "sha256": "97ca4be64286dfc0f9492a3db3724c2a9725a3f2b88f4ae0ccc7f2715d6de8af",
+   "stand": "2026-11-12"
+  },
+  "globus/leitzins.json": {
+   "bytes": 68033,
+   "fassung": 1,
+   "minApp": "0.78",
+   "schema": 1,
+   "sha256": "6589f1edd84b88bbe5774b8ba9f2a75f28fea5a057add3697a6d8deb7bcdd2ba",
+   "stand": "2026-11-12"
+  },
+  "globus/parteien.json": {
+   "bytes": 61053,
+   "fassung": 1,
+   "minApp": "0.81",
+   "schema": 1,
+   "sha256": "e088e1479baaf23032d587562015f4079da25e8a9b3c6fe7d8d4bbf17575b2fa",
+   "stand": "2026-11-14"
+  },
+  "globus/politik.json": {
+   "bytes": 191983,
+   "fassung": 2,
+   "minApp": "0.80",
+   "schema": 1,
+   "sha256": "06fb36cb5b783ad50d420cf7cdb14313fb0b9d81929e7f9e4a826f022340a9cf",
+   "stand": "2026-11-14"
+  },
+  "globus/ranglisten-wipo.json": {
+   "bytes": 3095,
+   "fassung": 1,
+   "minApp": "0.84",
+   "schema": 1,
+   "sha256": "5d00098c3b38f22ac8be9bb919f52460b729ae58b1561196c08d8a4d3db3cb8c",
+   "stand": "2026-02-20"
+  },
+  "globus/ranglisten.json": {
+   "bytes": 47951,
+   "fassung": 1,
+   "minApp": "0.78",
+   "schema": 1,
+   "sha256": "c4ffbd08080d1b91db09fd23747646530d2c313091e748177d3046d6b516733a",
+   "stand": "2026-11-12"
+  },
+  "globus/sanktionen.json": {
+   "bytes": 3473,
+   "fassung": 1,
+   "minApp": "0.73",
+   "schema": 1,
+   "sha256": "17f0110c2d43c0b2decd029fcf05c07bd18e7710caed14f664991668e1197ad2",
+   "stand": "2026-11-06"
+  },
+  "globus/schulden.json": {
+   "bytes": 15072,
+   "fassung": 1,
+   "minApp": "0.78",
+   "schema": 1,
+   "sha256": "5ec55958dae67f85b32ead28f2f72c05f8aa73b6661f446ffa5c04b17ec4ffed",
+   "stand": "2026-11-12"
+  },
+  "globus/steckbrief.json": {
+   "bytes": 24836,
+   "fassung": 1,
+   "minApp": "0.73",
+   "schema": 1,
+   "sha256": "b237ea7023f243a0bf3df6dd183bf8b4af38e7861afd2f632d4a44b417bf4cce",
+   "stand": "2026-11-09"
+  },
+  "globus/strukturen.json": {
+   "bytes": 978162,
+   "fassung": 4,
+   "minApp": "0.73",
+   "schema": 1,
+   "sha256": "efdabfc3c856f38acd081e84368ffe1abf49573628ed750bd6495b56a6b91499",
+   "stand": "2026-11-29"
+  },
+  "globus/taetigkeit.json": {
+   "bytes": 739,
+   "fassung": 3,
+   "minApp": "0.73",
+   "schema": 1,
+   "sha256": "2d78d9644c06ac9b7bc4454901a7873d018dcfc04e3307007555bfc4cc17f805",
+   "stand": "2026-11-01"
+  },
+  "globus/waehrung.json": {
+   "bytes": 55753,
+   "fassung": 1,
+   "minApp": "0.78",
+   "schema": 1,
+   "sha256": "01e0b4b66ecc0d7ed9857f73000a33ab1f01b26dfb31f988f0c04a1f29cd3b9a",
+   "stand": "2026-11-12"
+  },
+  "globus/wiki-wirtschaft.json": {
+   "bytes": 14667,
+   "fassung": 1,
+   "minApp": "0.73",
+   "schema": 1,
+   "sha256": "821c149e30c4965f61fc61b3021ba8ce595c30be6175805ac09857111bb1b55c",
+   "stand": "2026-11-06"
+  },
+  "globus/zoll-us.json": {
+   "bytes": 1159,
+   "fassung": 1,
+   "minApp": "0.86",
+   "schema": 1,
+   "sha256": "7f8ca9d7fd74487adfd6f956373037092fab6b432bfc7d3dcfeaad62fd09428d",
+   "stand": "2026-08-24"
+  },
+  "indikatoren/btc_frueh.json": {
+   "bytes": 11443,
+   "fassung": 1,
+   "minApp": "0.78",
+   "schema": 1,
+   "sha256": "17cdc50b897779ff103faca0582950e754d95c05283fdd28f8c324cfd5ae15e1",
+   "stand": "2026-11-12"
+  },
+  "indikatoren/cot_archiv.json": {
+   "bytes": 197138,
+   "fassung": 2,
+   "minApp": "0.78",
+   "schema": 1,
+   "sha256": "70f60c31e948c476364129a8a64708c95a40df098126d744ac999988084c957f",
+   "stand": "2026-11-17"
+  },
+  "indikatoren/epu.json": {
+   "bytes": 13401,
+   "fassung": 1,
+   "minApp": "0.79",
+   "schema": 1,
+   "sha256": "fe5bd941dd9ac4fce845931715af0b9bd3959f23f8d630af81a4f2d67e35b7c4",
+   "stand": "2026-11-14"
+  },
+  "indikatoren/fed_punkte.json": {
+   "bytes": 6926,
+   "fassung": 1,
+   "minApp": "0.78",
+   "schema": 1,
+   "sha256": "42cfe1a6802aee52750b499fca38f0f79a827e2fbc9b3c0b5d1ff2a284cf6ea6",
+   "stand": "2026-11-12"
+  },
+  "indikatoren/finder_top20.json": {
+   "bytes": 179642,
+   "fassung": 3,
+   "minApp": "0.84",
+   "schema": 1,
+   "sha256": "d4f9dddaaac0a5f7d6220cd6b698f3bd7a2f6e68c093e2095c14a73fa8473fed",
+   "stand": "2026-11-24"
+  },
+  "indikatoren/gpr.json": {
+   "bytes": 181544,
+   "fassung": 1,
+   "minApp": "0.79",
+   "schema": 1,
+   "sha256": "394abf320a77abba38d58eae5ff8d2bbb6331f06f34850da3949ecec0134887b",
+   "stand": "2026-11-14"
+  },
+  "indikatoren/krypto_fng.json": {
+   "bytes": 9729,
+   "fassung": 2,
+   "minApp": "0.78",
+   "schema": 1,
+   "sha256": "d1b979a12c5b0a15a1841fe959e87ac3fbbc0e8d7f63fc9c9af531d8b55359fd",
+   "stand": "2026-11-23"
+  },
+  "indikatoren/kursmuster.json": {
+   "bytes": 1398,
+   "fassung": 1,
+   "minApp": "0.78",
+   "schema": 1,
+   "sha256": "3126722366ba8cec612f4217840e16e05ee6d30cab41b2bafbfbe8a50fe1482d",
+   "stand": "2026-10-01"
+  },
+  "indikatoren/lange_reihen.json": {
+   "bytes": 54837,
+   "fassung": 3,
+   "minApp": "0.78",
+   "schema": 1,
+   "sha256": "f7fbc4c6425d43fa4c5a60cf6b7ed5d241809f7054fda2220b91cf195ad4ee81",
+   "stand": "2026-11-12"
+  },
+  "indikatoren/lebensrenditen.json": {
+   "bytes": 734,
+   "fassung": 1,
+   "minApp": "0.78",
+   "schema": 1,
+   "sha256": "852072d6453c8f71cc215ff30a4ef0d0c443617f4f24f7774bda6386d9edb536",
+   "stand": "2026-11-12"
+  },
+  "indikatoren/rezession_nyfed.json": {
+   "bytes": 4393,
+   "fassung": 1,
+   "minApp": "0.78",
+   "schema": 1,
+   "sha256": "ab96a8a80763cbeea40a0d7e6ee9cd7074e3e98e031bff01b30a1f76d70906b3",
+   "stand": "2026-10-01"
+  },
+  "indikatoren/warnzeichen_rueckblick.json": {
+   "bytes": 147211,
+   "fassung": 6,
+   "minApp": "0.75",
+   "schema": 1,
+   "sha256": "729be46ac7d432b373093c89d5e7866ecc91dab1d06c6fef9c11cc08d704994a",
+   "stand": "2026-11-12"
+  },
+  "indikatoren/zeichen_rueckblick.json": {
+   "bytes": 6958,
+   "fassung": 2,
+   "minApp": "0.78",
+   "schema": 1,
+   "sha256": "984f1aab48ce42b4a29261f4ad989855ff47bbd75f26a976b707edecb76f4972",
+   "stand": "2026-11-09"
+  },
+  "katalog.json": {
+   "bytes": 157075,
+   "fassung": 1,
+   "minApp": "0.73",
+   "schema": 1,
+   "sha256": "b6120b5edaeebe64e5698dcf3a6471e17baead71285290a0132719fa8f6413d2",
+   "stand": "2026-09-24"
+  },
+  "netz/kanten.json": {
+   "bytes": 42160,
+   "fassung": 4,
+   "minApp": "0.79",
+   "schema": 1,
+   "sha256": "400f46ddc8830ecebf43c36569d07c33b036401b992e847be1c16bf7c2b148cd",
+   "stand": "2026-11-13"
+  },
+  "netz/zulieferer.json": {
+   "bytes": 102990,
+   "fassung": 2,
+   "minApp": "0.79",
+   "schema": 1,
+   "sha256": "7bee714f2687a09f6ba0d109b2538f015585d2e958bb6a4bcdf1424caac8cd2f",
+   "stand": "2026-11-14"
+  },
+  "quellensteuer.json": {
+   "bytes": 9599,
+   "fassung": 3,
+   "minApp": "0.87",
+   "schema": 1,
+   "sha256": "1e0ea89343ef35be4a09d1fdeb6b4969c6f31f96ffb772af03418f3aa87ac6a9",
+   "stand": "2026-01-01"
+  },
+  "steuerlaender.json": {
+   "bytes": 34253,
+   "fassung": 3,
+   "minApp": "0.80",
+   "schema": 1,
+   "sha256": "2c505ab11115b32b7941023948785479515c3936163ef56d03d7c04d4b0efd51",
+   "stand": "2026-11-14"
+  },
+  "steuerwerte.json": {
+   "bytes": 711,
+   "fassung": 2,
+   "minApp": "0.73",
+   "schema": 1,
+   "sha256": "dc9c8e0ae8730b35f3fe065b164293de5ff7717ac8a24404197feb72e1ce8106",
+   "stand": "2026-11-10"
+  },
+  "welt/anlagen.json": {
+   "bytes": 5922,
+   "fassung": 1,
+   "minApp": "0.76",
+   "schema": 1,
+   "sha256": "407322d9cb99b8735102d70bdf989f79012a26c96a2d6dcfd259e4e115221724",
+   "stand": "2026-11-10"
+  },
+  "welt/damodaran-firmen.json": {
+   "bytes": 251863,
+   "fassung": 1,
+   "minApp": "0.86",
+   "schema": 1,
+   "sha256": "f2a56b086c8d85be1a3632e55fc6aec911ac21631cc83d21ee3d3b8d257c3373",
+   "stand": "2026-12-01"
+  },
+  "welt/damodaran.json": {
+   "bytes": 16193,
+   "fassung": 1,
+   "minApp": "0.79",
+   "schema": 1,
+   "sha256": "6b98e1da2c0a8d2766c50e7fe8217ae676523a467cab7f4cfc2e6f9fbe3627cf",
+   "stand": "2026-11-14"
+  },
+  "welt/einfluss.json": {
+   "bytes": 18111,
+   "fassung": 2,
+   "minApp": "0.74",
+   "schema": 1,
+   "sha256": "62b9333eb0b3ec529096ca32c02d5a1d185bb9137e48b6b86a98d992141c8c61",
+   "stand": "2026-11-10"
+  },
+  "welt/energie.json": {
+   "bytes": 126681,
+   "fassung": 1,
+   "minApp": "0.78",
+   "schema": 1,
+   "sha256": "10596c744e475e292efeed942ed23d575f2bc81bd208e9c657ef68edb934458c",
+   "stand": "2026-11-09"
+  },
+  "welt/gold.json": {
+   "bytes": 6560,
+   "fassung": 1,
+   "minApp": "0.79",
+   "schema": 1,
+   "sha256": "fe91d671fa2880545c983fca5e3000faa62bb74b65becefeaf54286644e981c8",
+   "stand": "2026-11-14"
+  },
+  "welt/oel.json": {
+   "bytes": 37338,
+   "fassung": 1,
+   "minApp": "0.78",
+   "schema": 1,
+   "sha256": "5f23682d71f61bf6771025725381f29244bd0069db14114c7f7f5b06f2bce8d2",
+   "stand": "2026-11-05"
+  },
+  "welt/rohstoffe.json": {
+   "bytes": 22196,
+   "fassung": 6,
+   "minApp": "0.74",
+   "schema": 1,
+   "sha256": "b6819ee11f15ae2aec06e04ab2e81484aa8f9e9e367081370849a27363d4ff33",
+   "stand": "2026-11-10"
+  }
+ },
+ "erzeugt": "2026-12-09",
+ "manifest": 1,
+ "version": 65
+}

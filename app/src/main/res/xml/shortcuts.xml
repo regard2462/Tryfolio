@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kurzbefehle am App-Symbol (Langdruck). Das Ziel steht im Extra app.tryfolio.ZIEL; die App nimmt nur Ziele aus der Positivliste (WidgetZiel). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="alarme"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/kurzbefehl_alarme"
+        android:shortcutLongLabel="@string/kurzbefehl_alarme_lang">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetPackage="app.tryfolio"
+            android:targetClass="app.tryfolio.MainActivity">
+            <extra android:name="app.tryfolio.ZIEL" android:value="alerts" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="quartale"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/kurzbefehl_quartale"
+        android:shortcutLongLabel="@string/kurzbefehl_quartale_lang">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetPackage="app.tryfolio"
+            android:targetClass="app.tryfolio.MainActivity">
+            <extra android:name="app.tryfolio.ZIEL" android:value="discover/earnings" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="suche"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/kurzbefehl_suche"
+        android:shortcutLongLabel="@string/kurzbefehl_suche_lang">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetPackage="app.tryfolio"
+            android:targetClass="app.tryfolio.MainActivity">
+            <extra android:name="app.tryfolio.ZIEL" android:value="search" />
+        </intent>
+    </shortcut>
+</shortcuts>

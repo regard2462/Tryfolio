@@ -1,0 +1,179 @@
+package app.tryfolio.engine
+
+import app.tryfolio.data.Account
+import app.tryfolio.data.AssetType
+import app.tryfolio.data.Backup
+import app.tryfolio.data.Lot
+import app.tryfolio.data.Quote
+import app.tryfolio.data.Settings
+import app.tryfolio.data.TaxState
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+
+// Devisen als Kassabestand (0.80): Kauf und Verkauf mit Spanne, Bewertung zum Kurs, Handelszeit, Steuer, Sicherung.
+class Fassung080DevisenTest {
+
+    private fun ms(iso: String) = Instant.parse(iso).toEpochMilli()
+    private val jetzt = ms("2026-06-15T10:00:00Z")
+    private val paar = "EURUSD=X"
+
+    // EURUSD=X meldet Dollar je Euro; die App rechnet price durch den heutigen Kurs, also 1,0
+    private fun kurs(usdJeEuro: Double, vortag: Double = usdJeEuro, now: Long = jetzt) = mapOf(
+        paar to Quote(
+            symbol = paar, price = 1.0, prevClose = vortag / usdJeEuro, nativeCurrency = "USD", nativePrice = usdJeEuro, updatedAt = now,
+        ),
+    )
+
+    @After fun zurueck() {
+        Steuerland.setzen(null)
+        Steuerland.einstellen("DE", -1.0)
+    }
+
+    @Test fun fassung080DevisenPaareErkennen() {
+        assertTrue(Devisen.istPaar("EURUSD=X"))
+        assertTrue(Devisen.istPaar("EURCHF=X"))
+        assertFalse(Devisen.istPaar("USDJPY=X"))
+        assertFalse(Devisen.istPaar("EUREUR=X"))
+        assertFalse(Devisen.istPaar("AAPL"))
+        assertEquals("USD", Devisen.waehrung(paar))
+        assertTrue(AssetType.CURRENCY.devisenHandel)
+        assertFalse(AssetType.CURRENCY.directlyTradable)
+        assertFalse(AssetType.COMMODITY.devisenHandel)
+        assertFalse(AssetType.INDEX.devisenHandel)
+    }
+
+    @Test fun fassung080DevisenSpanneJeGruppe() {
+        assertEquals(Devisen.SPANNE_HAUPT, Devisen.spanneBps("EURUSD=X"), 0.0)
+        assertEquals(Devisen.SPANNE_NEBEN, Devisen.spanneBps("EURSEK=X"), 0.0)
+        assertEquals(Devisen.SPANNE_SCHWELLEN, Devisen.spanneBps("EURTRY=X"), 0.0)
+        assertTrue(Devisen.spanneBps("EURUSD=X") < Devisen.spanneBps("EURSEK=X"))
+    }
+
+    @Test fun fassung080DevisenKaufUndVerkaufMitSpanne() {
+        val q = kurs(1.25)
+        val brief = Trading.tradePrice(paar, null, q, jetzt, Trading.Spread(), true)
+        val geld = Trading.tradePrice(paar, null, q, jetzt, Trading.Spread(), false)
+        // Mittelkurs 0,80 Euro je Dollar, Spanne 3 Basispunkte
+        assertEquals(0.8 * (1 + 3.0 / 20_000.0), brief, 1e-12)
+        assertEquals(0.8 * (1 - 3.0 / 20_000.0), geld, 1e-12)
+        val acc = Account(cash = 10_000.0, deposited = 10_000.0)
+        val gekauft = Trading.buy(acc, paar, "EUR/USD", paar, 1000.0, brief, now = jetzt)
+        assertTrue(gekauft.ok)
+        val pos = gekauft.account.positions.single()
+        assertEquals(1000.0, pos.qty, 1e-9)
+        assertEquals(AssetType.CURRENCY.name, pos.art)
+        assertEquals(10_000.0 - 1000.0 * brief - Trading.FEE, gekauft.account.cash, 1e-9)
+        // Sofort zurueck: die Spanne und die Pauschale kosten Geld
+        val verkauft = Trading.sell(gekauft.account, paar, 1000.0, geld, now = jetzt)
+        assertTrue(verkauft.ok)
+        assertTrue(verkauft.account.positions.isEmpty())
+        assertEquals(10_000.0 - 1000.0 * (brief - geld) - 2 * Trading.FEE, verkauft.account.cash, 1e-9)
+    }
+
+    @Test fun fassung080DevisenBewertungZumKurs() {
+        val acc = Trading.buy(Account(cash = 10_000.0, deposited = 10_000.0), paar, "EUR/USD", paar, 1000.0, 0.8, now = jetzt).account
+        // Dollar wird teurer: 1,0 Dollar je Euro, also ein Euro je Dollar
+        val w = Trading.value(acc, kurs(1.0, vortag = 1.25), jetzt)
+        val vp = w.positions.single()
+        assertEquals(1.0, vp.price, 1e-12)
+        assertEquals(1000.0, vp.value, 1e-9)
+        assertEquals(800.0, vp.invested, 1e-9)
+        assertEquals(200.0, vp.profit, 1e-9)
+        // Vortag: 1,25 Dollar je Euro
+        assertEquals(0.8, vp.prevPrice, 1e-9)
+        assertEquals(acc.cash + 1000.0, w.total, 1e-9)
+    }
+
+    @Test fun fassung080DevisenHandelszeit() {
+        val mittwoch = ms("2026-06-17T03:00:00Z")
+        val samstag = ms("2026-06-13T12:00:00Z")
+        val sonntagFrueh = ms("2026-06-14T10:00:00Z")
+        val sonntagAbend = ms("2026-06-14T22:30:00Z")
+        val freitagAbend = ms("2026-06-12T22:30:00Z")
+        assertTrue(MarketHours.isOpen(AssetType.CURRENCY, false, mittwoch))
+        assertFalse(MarketHours.isOpen(AssetType.CURRENCY, false, samstag))
+        assertFalse(MarketHours.isOpen(AssetType.CURRENCY, false, sonntagFrueh))
+        assertTrue(MarketHours.isOpen(AssetType.CURRENCY, false, sonntagAbend))
+        assertFalse(MarketHours.isOpen(AssetType.CURRENCY, false, freitagAbend))
+    }
+
+    @Test fun fassung080DevisenGewinnInnerhalbEinesJahresOhneAbzug() {
+        val kauf = ms("2026-01-10T10:00:00Z")
+        val acc = Trading.buy(Account(cash = 10_000.0, deposited = 10_000.0), paar, "EUR/USD", paar, 1000.0, 0.8, now = kauf).account
+        val r = Trading.sell(acc, paar, 1000.0, 1.0, now = jetzt, fee = 1.0)
+        assertTrue(r.ok)
+        // Privates Veraeusserungsgeschaeft: Gewinn vermerkt, kein Steuerabzug
+        assertEquals(0.0, r.account.tax.taxPaid, 0.0)
+        assertEquals(200.0 - 1.0 - 1.0, r.account.tax.devisenGains, 1e-9)
+        assertEquals(0.0, r.account.tax.privateGains, 0.0)
+    }
+
+    @Test fun fassung080DevisenGewinnNachEinemJahrSteuerfrei() {
+        val kauf = ms("2025-05-10T10:00:00Z")
+        val acc = Trading.buy(Account(cash = 10_000.0, deposited = 10_000.0), paar, "EUR/USD", paar, 1000.0, 0.8, now = kauf).account
+        val r = Trading.sell(acc, paar, 1000.0, 1.0, now = jetzt)
+        assertTrue(r.ok)
+        assertEquals(0.0, r.account.tax.devisenGains, 1e-9)
+        assertEquals(0.0, r.account.tax.taxPaid, 0.0)
+    }
+
+    @Test fun fassung080DevisenFifoNachPosten() {
+        val alt = ms("2025-01-10T10:00:00Z")
+        val neu = ms("2026-03-10T10:00:00Z")
+        var acc = Trading.buy(Account(cash = 10_000.0, deposited = 10_000.0), paar, "EUR/USD", paar, 500.0, 0.8, now = alt, fee = 0.0).account
+        acc = Trading.buy(acc, paar, "EUR/USD", paar, 500.0, 0.8, now = neu, fee = 0.0).account
+        // 500 verkaufen: die alten gehen zuerst, steuerfrei
+        val r = Trading.sell(acc, paar, 500.0, 1.0, now = jetzt, fee = 0.0)
+        assertEquals(0.0, r.account.tax.devisenGains, 1e-9)
+        // Die restlichen 500 sind unter einem Jahr alt
+        val r2 = Trading.sell(r.account, paar, 500.0, 1.0, now = jetzt, fee = 0.0)
+        assertEquals(100.0, r2.account.tax.devisenGains, 1e-9)
+    }
+
+    @Test fun fassung080DevisenAndereLaenderStandardWieKursgewinne() {
+        val r = Steuerland.Regel("XX", Steuerland.Eintrag(kurs = 20.0, belegt = "teil"), false, null)
+        val teile = listOf(Lot(100.0, 0.8, ms("2026-01-10T10:00:00Z")))
+        val dev = DevisenSteuer.verkauf(TaxState(), teile, 1.0, 0.0, 20.0, 0.0, jetzt, r)
+        val kurs = Steuerland.apply(TaxState(), 20.0, Steuerland.Art.KURS, jetzt, r)
+        assertEquals(kurs.tax, dev.tax, 1e-9)
+        assertEquals(4.0, dev.tax, 1e-9)
+    }
+
+    @Test fun fassung080DevisenLandOhneSteuerUndMitFreigrenze() {
+        val frei = Steuerland.Regel("XX", Steuerland.Eintrag(kurs = 20.0, devArt = "FREI"), false, null)
+        val teile = listOf(Lot(100.0, 0.8, ms("2026-01-10T10:00:00Z")))
+        assertEquals(0.0, DevisenSteuer.verkauf(TaxState(), teile, 1.0, 0.0, 20.0, 0.0, jetzt, frei).tax, 0.0)
+        // Freigrenze 100 Euro: darunter nichts, ab der Grenze die ganze Summe
+        val grenze = Steuerland.Regel("XX", Steuerland.Eintrag(kurs = 20.0, devFreigrenze = 100.0, devArt = "KURS"), false, null)
+        val drunter = DevisenSteuer.verkauf(TaxState(), teile, 1.0, 0.0, 20.0, 0.0, jetzt, grenze)
+        assertEquals(0.0, drunter.tax, 0.0)
+        assertEquals(20.0, drunter.state.devisenGains, 1e-9)
+        val drueber = DevisenSteuer.verkauf(drunter.state, teile, 1.0, 0.0, 90.0, 0.0, jetzt, grenze)
+        assertEquals(22.0, drueber.tax, 1e-9)
+        // Ausnahme je Geschaeft
+        val ausnahme = Steuerland.Regel("XX", Steuerland.Eintrag(kurs = 20.0, devAusnahme = 50.0, fbW = "EUR"), false, null)
+        assertEquals(0.0, DevisenSteuer.verkauf(TaxState(), teile, 1.0, 0.0, 20.0, 0.0, jetzt, ausnahme).tax, 0.0)
+        assertTrue(DevisenSteuer.verkauf(TaxState(), teile, 1.0, 0.0, 80.0, 0.0, jetzt, ausnahme).tax > 0.0)
+    }
+
+    @Test fun fassung080DevisenSicherungRundlaufUndAlteDatei() {
+        val acc = Trading.buy(Account(cash = 5_000.0, deposited = 5_000.0), paar, "EUR/USD", paar, 1000.0, 0.8, now = jetzt).account
+            .let { it.copy(tax = it.tax.copy(devisenGains = 42.5)) }
+        val text = Backup.export(acc, Settings(), jetzt)
+        val zurueck = (Backup.parse(text) as Backup.Outcome.Ok).payload.account
+        assertEquals(acc.positions, zurueck.positions)
+        assertEquals(42.5, zurueck.tax.devisenGains, 0.0)
+        assertEquals(acc.cash, zurueck.cash, 0.0)
+        // Alte Sicherung ohne die neuen Felder
+        val alt = Backup.parse("""{"app":"tryfolio","format":2,"account":{"cash":500.0,"tax":{"year":2025}}}""")
+        assertNotNull(alt as? Backup.Outcome.Ok)
+        val konto = (alt as Backup.Outcome.Ok).payload.account
+        assertTrue(konto.cfds.isEmpty())
+        assertEquals(0.0, konto.tax.devisenGains, 0.0)
+    }
+}

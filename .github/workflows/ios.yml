@@ -1,0 +1,78 @@
+# iPhone- und iPad-App von Tryfolio als unsignierte IPA (seit 5.92).
+# Läuft nur von Hand (workflow_dispatch). Baut auf einem Mac von GitHub das Kotlin-Framework aus dem
+# eigenen Gradle-Build in ios/, dann die Xcode-Hülle iosApp/ ohne Signatur, und packt Payload/Tryfolio.app zu
+# Tryfolio-<Fassung>-ios-unsigned.ipa. Die IPA liegt als Artefakt am Lauf und kommt an das Release v<Fassung>, wenn
+# es das schon gibt. Signiert wird beim Installieren: SideStore, AltStore oder Sideloadly mit der eigenen Apple-ID.
+#
+# Denselben Ablauf gibt es für Codemagic in codemagic.yaml.
+name: iOS-IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ipa:
+    # Intel-Mac mit 14 GB statt Apple-Silicon mit 7 GB: das Linken des Release-Frameworks braucht viel Speicher
+    runs-on: macos-15-intel
+    # Das Linken des Release-Frameworks allein braucht seit 0.79 ueber 80 Minuten; erlaubt sind 6 Stunden
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+
+      - name: Fassung und Xcode
+        run: |
+          fassung=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
+          echo "FASSUNG=$fassung" >> "$GITHUB_ENV"
+          xcodebuild -version
+
+      # Seit 0.87 das Debug-Framework: das optimierte Release-Framework sprengt beim Linken die 14 GB des Macs (Java heap space).
+      # Die App laeuft damit genauso, nur etwas groesser und langsamer beim Start.
+      - name: Kotlin-Framework bauen
+        run: |
+          chmod +x gradlew
+          ./gradlew -p ios linkDebugFrameworkIosArm64 --no-daemon
+
+      - name: App bauen (ohne Signatur)
+        env:
+          KOTLIN_FRAMEWORK_BUILD_TYPE: debug
+        run: |
+          xcodebuild -project iosApp/iosApp.xcodeproj -target iosApp -configuration Release -sdk iphoneos \
+            SYMROOT="$PWD/build-ios" MARKETING_VERSION="$FASSUNG" CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: IPA packen
+        run: |
+          app="build-ios/Release-iphoneos/Tryfolio.app"
+          test -d "$app" || { echo "Tryfolio.app fehlt"; exit 1; }
+          mkdir -p ausgabe paket/Payload
+          cp -R "$app" paket/Payload/
+          (cd paket && zip -qry "../ausgabe/Tryfolio-$FASSUNG-ios-unsigned.ipa" Payload)
+          ls -l ausgabe
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ipa
+          path: ausgabe/*.ipa
+          if-no-files-found: error
+
+      - name: An das Release der Fassung hängen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$FASSUNG"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            echo "Kein Release $tag, die IPA liegt nur als Artefakt am Lauf"
+            exit 0
+          fi
+          gh release upload "$tag" "ausgabe/Tryfolio-$FASSUNG-ios-unsigned.ipa" --clobber

@@ -1,0 +1,26 @@
+[
+ {
+  "date": "2025-12-31",
+  "symbol": "SAP.DE",
+  "reportedCurrency": "EUR",
+  "period": "FY",
+  "operatingCashFlow": 8100000000.0,
+  "freeCashFlow": 7000000000.0
+ },
+ {
+  "date": "2024-12-31",
+  "symbol": "SAP.DE",
+  "reportedCurrency": "EUR",
+  "period": "FY",
+  "operatingCashFlow": 7100000000.0,
+  "freeCashFlow": 6200000000.0
+ },
+ {
+  "date": "2023-12-31",
+  "symbol": "SAP.DE",
+  "reportedCurrency": "EUR",
+  "period": "FY",
+  "operatingCashFlow": 6000000000.0,
+  "freeCashFlow": 5000000000.0
+ }
+]

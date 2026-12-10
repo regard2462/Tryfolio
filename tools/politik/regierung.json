@@ -1,0 +1,362 @@
+{
+ "stand": "2026-06",
+ "q": [
+  {
+   "n": "ParlGov (CC0, Parteipositionen)",
+   "u": "https://parlgov.org/"
+  },
+  {
+   "n": "Chapel Hill Expert Survey (Europa 2024, Lateinamerika 2020)",
+   "u": "https://www.chesdata.eu/"
+  },
+  {
+   "n": "Regierungsparteien: Regierungs- und Parlamentsseiten, Stand Juni 2026",
+   "u": null
+  }
+ ],
+ "laender": {
+  "ARG": [
+   {
+    "n": "La Libertad Avanza (LLA)",
+    "m": "Freedom Advances (LLA)"
+   }
+  ],
+  "AUS": [
+   {
+    "n": "Australian Labor Party",
+    "m": "Australian Labor Party (ALP)"
+   }
+  ],
+  "AUT": [
+   {
+    "n": "ÖVP",
+    "m": "People's Party (ÖVP)"
+   },
+   {
+    "n": "SPÖ",
+    "m": "Social Democratic Party (SPÖ)"
+   },
+   {
+    "n": "NEOS",
+    "m": "NEOS (“New Austria”)"
+   }
+  ],
+  "BEL": [
+   {
+    "n": "N-VA",
+    "m": "New Flemish Alliance (N-VA)"
+   },
+   {
+    "n": "MR",
+    "m": "Movement for Reform (MR)"
+   },
+   {
+    "n": "Les Engagés",
+    "m": "LES ENGAGÉS"
+   },
+   {
+    "n": "Vooruit",
+    "m": "Vooruit"
+   },
+   {
+    "n": "CD&V",
+    "m": "Christian Democratic and Flemish (CD&V)"
+   }
+  ],
+  "BRA": [
+   {
+    "n": "Workers' Party (PT)",
+    "m": "Workers' Party (PT)"
+   }
+  ],
+  "CAN": [
+   {
+    "n": "Liberal Party",
+    "m": "Liberal Party"
+   }
+  ],
+  "CHE": [
+   {
+    "n": "SVP",
+    "m": "Swiss People's Party (SVP/UDC)"
+   },
+   {
+    "n": "SP",
+    "m": "Socialist Party (SP/PS)"
+   },
+   {
+    "n": "Die Mitte",
+    "m": "Centre Party"
+   },
+   {
+    "n": "FDP",
+    "m": "FDP/The Liberals (FDP/PLR)"
+   }
+  ],
+  "CHN": [
+   {
+    "n": "Communist Party of China"
+   }
+  ],
+  "CZE": [
+   {
+    "n": "ANO",
+    "m": "ANO"
+   },
+   {
+    "n": "SPD",
+    "m": "Freedom and Direct Democracy (SPD)"
+   },
+   {
+    "n": "Motoristé sobě",
+    "m": "Motoristé sobě (AUTO)"
+   }
+  ],
+  "DEU": [
+   {
+    "n": "CDU",
+    "m": "Christian Democratic Union (CDU)"
+   },
+   {
+    "n": "CSU",
+    "m": "Christian Social Union of Bavaria (CSU)"
+   },
+   {
+    "n": "SPD",
+    "m": "Social Democratic Party (SPD)"
+   }
+  ],
+  "ESP": [
+   {
+    "n": "PSOE",
+    "m": "Spanish Socialist Workers' Party (PSOE)"
+   },
+   {
+    "n": "SUMAR",
+    "m": "SUMAR"
+   }
+  ],
+  "FIN": [
+   {
+    "n": "National Coalition Party (KOK)",
+    "m": "National Coalition Party (KOK)"
+   },
+   {
+    "n": "The Finns Party (PS)",
+    "m": "The Finns Party (PS)"
+   },
+   {
+    "n": "Swedish People's Party"
+   },
+   {
+    "n": "Christian Democrats"
+   }
+  ],
+  "GBR": [
+   {
+    "n": "Labour Party",
+    "m": "Labour Party"
+   }
+  ],
+  "GRC": [
+   {
+    "n": "New Democracy (ND)",
+    "m": "New Democracy (ND)"
+   }
+  ],
+  "HRV": [
+   {
+    "n": "HDZ",
+    "m": "Croatian Democratic Union (HDZ)"
+   },
+   {
+    "n": "Homeland Movement",
+    "m": "Homeland Movement (DP)"
+   }
+  ],
+  "IDN": [
+   {
+    "n": "Gerindra",
+    "m": "Great Indonesia Movement (Gerindra)"
+   },
+   {
+    "n": "Golkar",
+    "m": "Party of Functional Groups (Golkar)"
+   },
+   {
+    "n": "PKB",
+    "m": "National Awakening Party (PKB)"
+   },
+   {
+    "n": "PAN",
+    "m": "National Mandate Party (PAN)"
+   },
+   {
+    "n": "NasDem",
+    "m": "National Democratic Party (NasDem)"
+   },
+   {
+    "n": "Democratic Party (PD)",
+    "m": "Democratic Party (PD)"
+   }
+  ],
+  "IND": [
+   {
+    "n": "Bharatiya Janata Party (BJP)",
+    "m": "Bharatiya Janata Party (BJP)"
+   },
+   {
+    "n": "Telugu Desam Party (TDP)"
+   },
+   {
+    "n": "Janata Dal (United)"
+   }
+  ],
+  "IRL": [
+   {
+    "n": "Fianna Fáil",
+    "m": "Fianna Fáil"
+   },
+   {
+    "n": "Fine Gael",
+    "m": "Fine Gael"
+   }
+  ],
+  "ISL": [
+   {
+    "n": "Social Democratic Alliance",
+    "m": "Social Democratic Alliance (SDA)"
+   },
+   {
+    "n": "Liberal Reform Party",
+    "m": "Liberal Reform Party"
+   },
+   {
+    "n": "People’s Party",
+    "m": "People’s Party"
+   }
+  ],
+  "ITA": [
+   {
+    "n": "Brothers of Italy, Lega, Forza Italia, Noi Moderati",
+    "m": "Coalition Brothers of Italy (FdI) - Lega - Forza Italia - Us Moderates (Noi moderati, NM)"
+   }
+  ],
+  "JPN": [
+   {
+    "n": "Liberal Democratic Party (LDP)",
+    "m": "Liberal Democratic Party (LDP)"
+   }
+  ],
+  "KOR": [
+   {
+    "n": "Democratic Party of Korea",
+    "m": "Democratic Party of Korea"
+   }
+  ],
+  "MEX": [
+   {
+    "n": "MORENA",
+    "m": "National Regeneration Movement (MORENA)"
+   },
+   {
+    "n": "PVEM",
+    "m": "Ecologist Green Party of Mexico (PVEM)"
+   },
+   {
+    "n": "Labour Party (PT)",
+    "m": "Labour Party (PT)"
+   }
+  ],
+  "NOR": [
+   {
+    "n": "Labour Party",
+    "m": "Labour Party"
+   }
+  ],
+  "NZL": [
+   {
+    "n": "National Party",
+    "m": "National Party"
+   },
+   {
+    "n": "ACT New Zealand",
+    "m": "ACT New Zealand"
+   },
+   {
+    "n": "New Zealand First",
+    "m": "New Zealand First"
+   }
+  ],
+  "POL": [
+   {
+    "n": "Civic Coalition (KO)",
+    "m": "Civic Coalition (KO)"
+   },
+   {
+    "n": "The Third Way",
+    "m": "The Third Way"
+   },
+   {
+    "n": "The New Left",
+    "m": "The New Left (Nowa Lewica)"
+   }
+  ],
+  "PRT": [
+   {
+    "n": "PSD, CDS-PP",
+    "m": "Social Democratic Party (PPD/PSD) - Democratic and Social Centre - People's Party (CDS-PP)"
+   }
+  ],
+  "RUS": [
+   {
+    "n": "United Russia",
+    "m": "United Russia"
+   }
+  ],
+  "SVK": [
+   {
+    "n": "Smer-SD",
+    "m": "Smer - Social Democracy (Smer-SD)"
+   },
+   {
+    "n": "Hlas-SD",
+    "m": "Hlas (“Voice”) - SD"
+   },
+   {
+    "n": "SNS",
+    "m": "Slovak National Party (SNS)"
+   }
+  ],
+  "TUR": [
+   {
+    "n": "AK Party",
+    "m": "Justice and Development Party (Ak Party)"
+   },
+   {
+    "n": "Nationalist Action Party (MHP)",
+    "m": "Nationalist Action Party (MHP)"
+   }
+  ],
+  "USA": [
+   {
+    "n": "Republican Party",
+    "m": "Republican Party"
+   }
+  ],
+  "VNM": [
+   {
+    "n": "Communist Party",
+    "m": "Communist Party"
+   }
+  ],
+  "ZAF": [
+   {
+    "n": "African National Congress (ANC)"
+   },
+   {
+    "n": "Democratic Alliance (DA)"
+   }
+  ]
+ }
+}
