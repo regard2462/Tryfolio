@@ -1,0 +1,31 @@
+{
+  "id": "fmp",
+  "name": "Financial Modeling Prep",
+  "beschreibung": "Fundamentaldaten ueber die Stable-API von Financial Modeling Prep mit dem eigenen Schluessel der Person.",
+  "auth": {"ort": "query", "name": "apikey"},
+  "basis": "https://financialmodelingprep.com/stable",
+  "symbol": "yahoo",
+  "endpunkte": [
+    {
+      "art": "guv",
+      "url": "{basis}/income-statement?symbol={symbol}&period={periode}&limit=12",
+      "ausgaben": [{"periode": "jahr", "wert": "annual"}, {"periode": "quartal", "wert": "quarter"}],
+      "form": "liste", "wurzel": "", "datum": "date", "waehrung": "reportedCurrency",
+      "felder": {"umsatz": "revenue", "brutto": "grossProfit", "betrieb": "operatingIncome", "gewinn": "netIncome", "ebitda": "ebitda", "eps": "eps"}
+    },
+    {
+      "art": "bilanz",
+      "url": "{basis}/balance-sheet-statement?symbol={symbol}&period={periode}&limit=12",
+      "ausgaben": [{"periode": "jahr", "wert": "annual"}, {"periode": "quartal", "wert": "quarter"}],
+      "form": "liste", "wurzel": "", "datum": "date", "waehrung": "reportedCurrency",
+      "felder": {"aktiva": "totalAssets", "schulden": "totalDebt", "eigenkapital": "totalStockholdersEquity", "kasse": "cashAndCashEquivalents"}
+    },
+    {
+      "art": "cashflow",
+      "url": "{basis}/cash-flow-statement?symbol={symbol}&period={periode}&limit=12",
+      "ausgaben": [{"periode": "jahr", "wert": "annual"}, {"periode": "quartal", "wert": "quarter"}],
+      "form": "liste", "wurzel": "", "datum": "date", "waehrung": "reportedCurrency",
+      "felder": {"cfbetrieb": "operatingCashFlow", "fcf": "freeCashFlow"}
+    }
+  ]
+}

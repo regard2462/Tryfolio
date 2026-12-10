@@ -1,0 +1,76 @@
+package app.tryfolio.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.tryfolio.AppState
+import app.tryfolio.engine.SignalTrefferquote
+import app.tryfolio.i18n.Welle3Texte
+import app.tryfolio.market.AchtKAbruf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import app.tryfolio.ui.umbruch.Text
+
+// [0.88 Welle 3] Rueckblick der Signale unter den Signalen einer Wertpapierseite, eingeklappt mit der Kernzahl in der Kopfzeile.
+// Rechnung in engine/SignalTrefferquote.kt, Texte in i18n/Welle3Texte.kt.
+
+private fun w3(k: String, vararg w: String) = Welle3Texte.t(k, *w)
+
+private fun vorzeichen(anteil: Double, stellen: Int = 0): String = Fmt.signedPct(anteil * 100.0, stellen)
+
+// ---------------------------------------------------------------- Rueckblick der Signale
+
+private const val TAG_MS = 86_400_000L
+
+// Alle Messungen eines Werts aus den Signalen, die lokal vorliegen: Insidermeldungen der SEC und Warnzeichen aus 8-K, jeweils gegen die
+// Gesamtrendite-Reihe des Werts. Analystenurteile misst Analystenbilanz (Blatt der Analysten), sie stehen hier nicht doppelt. Leer ohne Kurse oder ohne genug Faelle.
+internal suspend fun signalRueckblick(state: AppState, symbol: String, usWert: Boolean, sec: app.tryfolio.market.SecInsider.Datei?): List<SignalTrefferquote.Messung> {
+    val reihe = state.positionsGesamt(symbol).map { Math.floorDiv(it.t, TAG_MS) to it.close }.filter { it.second > 0.0 }
+    if (reihe.size < 60) return emptyList()
+    fun tag(s: String): Long? = runCatching { java.time.LocalDate.parse(s.trim().take(10)).toEpochDay() }.getOrNull()
+    val aus = ArrayList<SignalTrefferquote.Messung>()
+    fun messen(art: SignalTrefferquote.Art, richtung: Int, ereignisse: List<SignalTrefferquote.Ereignis>) {
+        if (ereignisse.isNotEmpty()) aus += SignalTrefferquote.alle(art, richtung, ereignisse, reihe)
+    }
+    if (usWert && sec != null) {
+        val mein = sec.geschaefte.filter { it.k.equals(symbol, true) && it.wert > 0.0 && !it.unplausibel }
+        fun ereignisse(kauf: Boolean) = mein.filter { it.kauf == kauf && (kauf || !it.plan) }.mapNotNull { g -> tag(g.f.ifBlank { g.d })?.let { SignalTrefferquote.Ereignis(it, if (kauf) 1 else -1) } }
+        messen(SignalTrefferquote.Art.INSIDER_KAUF, 1, ereignisse(true))
+        messen(SignalTrefferquote.Art.INSIDER_VERKAUF, -1, ereignisse(false))
+    }
+    val warn = AchtKAbruf.gemerkt(symbol)?.warnzeichen.orEmpty().mapNotNull { w -> tag(w.tag)?.let { SignalTrefferquote.Ereignis(it, -1) } }
+    messen(SignalTrefferquote.Art.ACHTK, -1, warn)
+    return aus
+}
+
+@Composable
+internal fun SignalRueckblick(state: AppState, symbol: String, usWert: Boolean) {
+    val sec by state.sec.collectAsStateWithLifecycle()
+    val liste by produceState<List<SignalTrefferquote.Messung>?>(null, symbol, usWert, sec) {
+        value = withContext(Dispatchers.Default) { runCatching { signalRueckblick(state, symbol, usWert, sec) }.getOrNull() }
+    }
+    val messungen = liste?.takeIf { it.isNotEmpty() } ?: return
+    val arten = messungen.map { it.art }.distinct()
+    AufklappAbschnitt(
+        "signale-rueckblick", w3("tq.titel"), w3("tq.info"),
+        kern = (if (arten.size == 1) w3("tq.kern1") else w3("tq.kern", arten.size.toString())) to MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        messungen.forEach { m ->
+            SignalZeile(
+                w3("tq.zeile", w3("tq.art." + m.art.name), m.monate.toString()), w3("tq.wert", m.treffer.toString(), m.faelle.toString()),
+                w3(if (m.richtung > 0) "tq.hoeher" else "tq.tiefer") + (m.vergleich?.let { "  " + w3("tq.vergleich", Fmt.pct(it * 100.0, 0)) } ?: ""),
+                0.0, m.treffer.toFloat(), (m.faelle - m.treffer).toFloat(),
+            )
+        }
+        w3("tq.hinweis").takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)) }
+    }
+}

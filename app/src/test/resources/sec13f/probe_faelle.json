@@ -1,0 +1,21 @@
+{
+ "kuerzel": {"111111111": "EXA", "222222222": "BSI"},
+ "faelle": [
+  {"name": "dollar_mit_bezug", "xml": "probe_infotable.xml", "stichtag": "2026-09-30", "eingang": "2026-11-10", "grenze": 3,
+   "referenz": [
+    {"name": "EXAMPLE ALPHA CORP", "kuerzel": "EXA", "cusip": "111111111", "wert": 5800000.0, "stueck": 58000.0, "art": "aktie"},
+    {"name": "BETA & SONS INC", "kuerzel": "BSI", "cusip": "222222222", "wert": 2400000.0, "stueck": 25000.0, "art": "aktie"},
+    {"name": "EPSILON LTD", "kuerzel": null, "cusip": "555555555", "wert": 90000.0, "stueck": 1000.0, "art": "aktie"}
+   ]},
+  {"name": "dollar_ohne_bezug", "xml": "probe_infotable.xml", "stichtag": "2026-09-30", "eingang": "2026-11-10", "grenze": 300, "referenz": []},
+  {"name": "bis_2022_in_tausend", "xml": "probe_infotable.xml", "stichtag": "2022-06-30", "eingang": "2022-08-10", "grenze": 300, "referenz": []},
+  {"name": "tausend_mit_bezug", "xml": "probe_tausend.xml", "stichtag": "2026-09-30", "eingang": "2026-11-10", "grenze": 300,
+   "referenz": [
+    {"name": "EXAMPLE ALPHA CORP", "kuerzel": "EXA", "cusip": "111111111", "wert": 5800000.0, "stueck": 58000.0, "art": "aktie"},
+    {"name": "BETA & SONS INC", "kuerzel": "BSI", "cusip": "222222222", "wert": 2400000.0, "stueck": 25000.0, "art": "aktie"},
+    {"name": "EPSILON LTD", "kuerzel": null, "cusip": "555555555", "wert": 90000.0, "stueck": 1000.0, "art": "aktie"},
+    {"name": "THETA PLC", "kuerzel": null, "cusip": "666666666", "wert": 40000.0, "stueck": 500.0, "art": "aktie"}
+   ]},
+  {"name": "tausend_ohne_bezug", "xml": "probe_tausend.xml", "stichtag": "2026-09-30", "eingang": "2026-11-10", "grenze": 2, "referenz": []}
+ ]
+}

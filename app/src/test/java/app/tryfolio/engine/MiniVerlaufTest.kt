@@ -1,0 +1,103 @@
+package app.tryfolio.engine
+
+import app.tryfolio.data.Candle
+import app.tryfolio.data.Series
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MiniVerlaufTest {
+    private fun k(t: Long, c: Double) = Candle(t, c, c, c, c)
+    private val min = 60_000L
+
+    @Test fun leereOderZuKurzeReiheGibtNull() {
+        assertNull(MiniVerlauf.aufbereiten(Series(emptyList()), 100.0))
+        assertNull(MiniVerlauf.aufbereiten(Series(listOf(k(0, 1.0))), 100.0))
+        assertNull(MiniVerlauf.aufbereiten(Series(listOf(k(0, Double.NaN), k(min, 0.0))), 1.0))
+    }
+
+    @Test fun normierungUndVortageslinie() {
+        val s = Series((0..4).map { k(it * min, 100.0 + it) })
+        val d = MiniVerlauf.aufbereiten(s, 100.0)!!
+        assertEquals(0f, d.punkte.first().first, 0f)
+        assertEquals(1f, d.punkte.last().first, 0f)
+        // hoechster Kurs oben (0), tiefster unten (1), Vortagesschluss gleich dem tiefsten: unten
+        assertEquals(0f, d.punkte.last().second, 0f)
+        assertEquals(1f, d.punkte.first().second, 0f)
+        assertEquals(1f, d.vortagY!!, 0f)
+        assertEquals(true, d.steigend)
+    }
+
+    @Test fun fallendGegenVortagUndWeitEntfernterSchlussFaelltWeg() {
+        val s = Series((0..4).map { k(it * min, 100.0 - it * 0.1) })
+        assertEquals(false, MiniVerlauf.aufbereiten(s, 100.0)!!.steigend)
+        val weg = MiniVerlauf.aufbereiten(s, 150.0)!!
+        assertNull(weg.vortagY)
+        assertEquals(false, weg.steigend)
+    }
+
+    @Test fun ohneVortagFarbeGegenErstenKurs() {
+        val s = Series(listOf(k(0, 10.0), k(min, 12.0)))
+        val d = MiniVerlauf.aufbereiten(s, 0.0)!!
+        assertNull(d.vortagY)
+        assertEquals(true, d.steigend)
+    }
+
+    @Test fun nurDerLetzteHandelstagZaehlt() {
+        val tag = 24L * 60 * min
+        val s = Series(listOf(k(0, 500.0), k(min, 510.0), k(tag, 100.0), k(tag + min, 101.0)))
+        val d = MiniVerlauf.aufbereiten(s, 100.0)!!
+        assertEquals(2, d.punkte.size)
+        assertEquals(true, d.steigend)
+    }
+
+    @Test fun zeitfensterSpanntDieAchseAuf() {
+        val s = Series(listOf(k(110 * min, 1.0), k(120 * min, 2.0)), dayStart = 100 * min, dayEnd = 140 * min)
+        val d = MiniVerlauf.aufbereiten(s, 1.5)!!
+        assertEquals(0.25f, d.punkte.first().first, 0f)
+        assertEquals(0.5f, d.punkte.last().first, 0f)
+    }
+
+    @Test fun langeReiheWirdAufHoechstensMaxPunkteAbgetastet() {
+        val s = Series((0 until 500).map { k(it * min, 100.0 + (it % 7)) })
+        val d = MiniVerlauf.aufbereiten(s, 100.0)!!
+        assertEquals(MiniVerlauf.MAX_PUNKTE, d.punkte.size)
+        assertTrue(d.punkte.all { it.second in 0f..1f })
+    }
+
+    @Test fun letzterPunktBleibtDerEchteKursAuchBeiMittelung() {
+        val s = Series((0 until 300).map { k(it * min, if (it == 299) 90.0 else 100.0) })
+        val d = MiniVerlauf.aufbereiten(s, 100.0)!!
+        assertEquals(1f, d.punkte.last().second, 0f)
+        assertEquals(MiniVerlauf.MAX_PUNKTE, d.punkte.size)
+    }
+
+    @Test fun starkerAbsturzLaesstDenVortagWegUndNutztDieHoehe() {
+        // Tag zwischen 90 und 95 (Spanne 5), Vortag 100: Abstand 5 zum naechsten Tageswert, mehr als die Haelfte der Spanne
+        val s = Series((0..4).map { k(it * min, 95.0 - it) })
+        val d = MiniVerlauf.aufbereiten(s, 100.0)!!
+        assertNull(d.vortagY)
+        assertEquals(false, d.steigend)
+        assertEquals(0f, d.punkte.first().second, 0f)
+        assertEquals(1f, d.punkte.last().second, 0f)
+    }
+
+    @Test fun starkerAnstiegLaesstDenVortagWegUndNutztDieHoehe() {
+        val s = Series((0..4).map { k(it * min, 105.0 + it) })
+        val d = MiniVerlauf.aufbereiten(s, 100.0)!!
+        assertNull(d.vortagY)
+        assertEquals(true, d.steigend)
+        assertEquals(1f, d.punkte.first().second, 0f)
+        assertEquals(0f, d.punkte.last().second, 0f)
+    }
+
+    @Test fun vortagNahAmTagBleibtImBildAbstandAmRandHoechstensDieHaelfte() {
+        // Tag 100 bis 104 (Spanne 4): Vortag 98 liegt 2 unter dem Tief (genau die Haelfte), 97,9 knapp darueber
+        val s = Series((0..4).map { k(it * min, 100.0 + it) })
+        assertEquals(1f, MiniVerlauf.aufbereiten(s, 98.0)!!.vortagY!!, 0f)
+        assertNull(MiniVerlauf.aufbereiten(s, 97.9)!!.vortagY)
+        assertEquals(0f, MiniVerlauf.aufbereiten(s, 106.0)!!.vortagY!!, 0f)
+        assertNull(MiniVerlauf.aufbereiten(s, 106.1)!!.vortagY)
+    }
+}

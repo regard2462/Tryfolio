@@ -1,0 +1,47 @@
+package app.tryfolio.werkzeuge
+
+import app.tryfolio.engine.Weisheiten
+import app.tryfolio.engine.Weisheiten.Zeitreihe
+import java.io.File
+import java.time.LocalDate
+
+// Baut assets/indikatoren/weisheiten.json (Boersenweisheiten und Faustregeln mit Urteil) aus der Tagesreihe des S&P 500 und weiteren
+// Reihen. Den Ordner fuellen tools/warnrueckblick/holen.py (y_gspc, y_vix, y_irx, y_tnx, y_w5000, shiller_*, bea_bip, Zeilen
+// „JJJJ-MM-TT,Wert“) und tools/daten/weisheiten_holen.py (ff_smb, ff_hml, ff_mom, cpi). Rechnung in engine/Weisheiten.kt; die Datei
+// traegt nur die Ergebnisse, keine Kurse. Zur Kontrolle rechnet das Werkzeug auch die Karten, die die App selbst aus den
+// Jahresreihen der Boersengeschichte macht (assets/globus/jst.json, assets/indikatoren/lange_reihen.json), und gibt sie aus.
+// Aufruf: gradlew :desktop:weisheiten -Pdaten=<Ordner> [-Pziel=<Datei>]
+
+private fun reihe(datei: File, nurPositiv: Boolean = true): Zeitreihe? {
+    if (!datei.exists()) return null
+    val z = datei.readLines().mapNotNull { l ->
+        val p = l.split(',')
+        if (p.size < 2) return@mapNotNull null
+        val d = runCatching { LocalDate.parse(p[0]).toEpochDay() }.getOrNull() ?: return@mapNotNull null
+        val w = p[1].toDoubleOrNull()?.takeIf { !nurPositiv || it > 0 } ?: return@mapNotNull null
+        d to w
+    }.sortedBy { it.first }.distinctBy { it.first }
+    return Zeitreihe(z.map { it.first }.toLongArray(), z.map { it.second }.toDoubleArray())
+}
+
+private fun zeile(k: Weisheiten.Karte) = "${k.id} ${k.urteil} ${k.von}-${k.bis} z=${k.z} balken=${k.balken.joinToString { "${it.k}:${it.w}" }} reihe=${k.reihe.take(20)}"
+
+fun main(args: Array<String>) {
+    val ordner = File(args[0])
+    val sp = reihe(File(ordner, "y_gspc.csv")) ?: error("y_gspc.csv fehlt")
+    val extra = Weisheiten.Extra(
+        vix = reihe(File(ordner, "y_vix.csv")), irx = reihe(File(ordner, "y_irx.csv")), tnx = reihe(File(ordner, "y_tnx.csv")),
+        w5000 = reihe(File(ordner, "y_w5000.csv")), bip = reihe(File(ordner, "bea_bip.csv")), cape = reihe(File(ordner, "shiller_cape.csv")),
+        shillerKurs = reihe(File(ordner, "shiller_kurs.csv")), shillerDividende = reihe(File(ordner, "shiller_dividende.csv")),
+        shillerZins = reihe(File(ordner, "shiller_zins.csv")), shillerGewinn = reihe(File(ordner, "shiller_gewinn.csv")),
+        cpi = reihe(File(ordner, "cpi.csv")), smb = reihe(File(ordner, "ff_smb.csv"), false), hml = reihe(File(ordner, "ff_hml.csv"), false),
+        mom = reihe(File(ordner, "ff_mom.csv"), false),
+    )
+    val karten = Weisheiten.rechnen(sp.tage, sp.werte, extra)
+    val erwartet = Weisheiten.IDS.filter { it !in Weisheiten.LAUFZEIT_IDS }
+    require(karten.size >= 50) { "Zu wenige Karten: ${karten.size}" }
+    val datei = Weisheiten.Datei(Weisheiten.stand(sp.tage, sp.werte), karten)
+    File(args[1]).writeText(Weisheiten.schreiben(datei))
+    for (k in karten) println(zeile(k))
+    println("Ohne Karte (Laufzeit in der App: ${Weisheiten.LAUFZEIT_IDS}): ${erwartet.filter { id -> karten.none { it.id == id } }}")
+}

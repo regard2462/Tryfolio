@@ -1,0 +1,42 @@
+[
+ {
+  "date": "2025-12-31",
+  "symbol": "SAP.DE",
+  "reportedCurrency": "EUR",
+  "fiscalYear": "2025",
+  "period": "Q4",
+  "revenue": 9700000000.0,
+  "netIncome": 1350000000.0,
+  "eps": 1.15
+ },
+ {
+  "date": "2025-09-30",
+  "symbol": "SAP.DE",
+  "reportedCurrency": "EUR",
+  "fiscalYear": "2025",
+  "period": "Q3",
+  "revenue": 9400000000.0,
+  "netIncome": 1500000000.0,
+  "eps": 1.28
+ },
+ {
+  "date": "2025-06-30",
+  "symbol": "SAP.DE",
+  "reportedCurrency": "EUR",
+  "fiscalYear": "2025",
+  "period": "Q2",
+  "revenue": 9000000000.0,
+  "netIncome": 1450000000.0,
+  "eps": 1.24
+ },
+ {
+  "date": "2025-03-31",
+  "symbol": "SAP.DE",
+  "reportedCurrency": "EUR",
+  "fiscalYear": "2025",
+  "period": "Q1",
+  "revenue": 8700000000.0,
+  "netIncome": 1600000000.0,
+  "eps": 1.37
+ }
+]

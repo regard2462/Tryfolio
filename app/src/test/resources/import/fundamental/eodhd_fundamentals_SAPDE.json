@@ -1,0 +1,114 @@
+{
+ "General": {
+  "Code": "SAP",
+  "Exchange": "XETRA"
+ },
+ "Financials": {
+  "Income_Statement": {
+   "currency_symbol": "EUR",
+   "yearly": {
+    "2023-12-31": {
+     "date": "2023-12-31",
+     "currency_symbol": "EUR",
+     "totalRevenue": "31207000000.00",
+     "grossProfit": "22000000000.00",
+     "operatingIncome": "2925000000.00",
+     "netIncome": "2058000000.00",
+     "ebitda": "4500000000.00"
+    },
+    "2024-12-31": {
+     "date": "2024-12-31",
+     "currency_symbol": "EUR",
+     "totalRevenue": "34176000000.00",
+     "grossProfit": "24300000000.00",
+     "operatingIncome": "4700000000.00",
+     "netIncome": "2616000000.00",
+     "ebitda": "6000000000.00"
+    },
+    "2025-12-31": {
+     "date": "2025-12-31",
+     "currency_symbol": "EUR",
+     "totalRevenue": "36800000000.00",
+     "grossProfit": "26900000000.00",
+     "operatingIncome": "7600000000.00",
+     "netIncome": "5900000000.00",
+     "ebitda": "8900000000.00"
+    }
+   },
+   "quarterly": {
+    "2025-03-31": {
+     "date": "2025-03-31",
+     "currency_symbol": "EUR",
+     "totalRevenue": "8700000000.00",
+     "netIncome": "1600000000.00"
+    },
+    "2025-06-30": {
+     "date": "2025-06-30",
+     "currency_symbol": "EUR",
+     "totalRevenue": "9000000000.00",
+     "netIncome": "1450000000.00"
+    },
+    "2025-09-30": {
+     "date": "2025-09-30",
+     "currency_symbol": "EUR",
+     "totalRevenue": "9400000000.00",
+     "netIncome": "1500000000.00"
+    },
+    "2025-12-31": {
+     "date": "2025-12-31",
+     "currency_symbol": "EUR",
+     "totalRevenue": "9700000000.00",
+     "netIncome": "1350000000.00"
+    }
+   }
+  },
+  "Balance_Sheet": {
+   "currency_symbol": "EUR",
+   "yearly": {
+    "2023-12-31": {
+     "date": "2023-12-31",
+     "totalAssets": "62000000000.00",
+     "shortLongTermDebtTotal": "9000000000.00",
+     "totalStockholderEquity": "34000000000.00",
+     "cash": "9100000000.00"
+    },
+    "2024-12-31": {
+     "date": "2024-12-31",
+     "totalAssets": "65000000000.00",
+     "shortLongTermDebtTotal": "8500000000.00",
+     "totalStockholderEquity": "36000000000.00",
+     "cash": "9400000000.00"
+    },
+    "2025-12-31": {
+     "date": "2025-12-31",
+     "totalAssets": "68000000000.00",
+     "shortLongTermDebtTotal": "8000000000.00",
+     "totalStockholderEquity": "40000000000.00",
+     "cash": "9800000000.00"
+    }
+   },
+   "quarterly": {}
+  },
+  "Cash_Flow": {
+   "currency_symbol": "EUR",
+   "yearly": {
+    "2023-12-31": {
+     "date": "2023-12-31",
+     "totalCashFromOperatingActivities": "6000000000.00",
+     "freeCashFlow": "5000000000.00"
+    },
+    "2024-12-31": {
+     "date": "2024-12-31",
+     "totalCashFromOperatingActivities": "7100000000.00",
+     "freeCashFlow": "6200000000.00"
+    },
+    "2025-12-31": {
+     "date": "2025-12-31",
+     "totalCashFromOperatingActivities": "8100000000.00",
+     "freeCashFlow": "7000000000.00"
+    }
+   },
+   "quarterly": {}
+  }
+ }
+}

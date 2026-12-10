@@ -1,0 +1,16 @@
+{
+ "251464": {
+  "fundName": "iShares Core DAX® UCITS ETF (DE)",
+  "isin": "DE0005933931",
+  "localExchangeTicker": "DAXEX"
+ },
+ "296964": {
+  "fundName": "iShares Developed World Screened Index Fund (IE)",
+  "isin": "IE00BFG1TN78",
+  "localExchangeTicker": "-"
+ },
+ "999999": {
+  "fundName": "Ohne ISIN",
+  "isin": "-"
+ }
+}

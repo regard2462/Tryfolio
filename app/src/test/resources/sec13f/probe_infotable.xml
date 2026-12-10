@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<informationTable xmlns="http://www.sec.gov/edgar/document/thirteenf/informationtable">
+  <infoTable>
+    <nameOfIssuer>EXAMPLE ALPHA CORP</nameOfIssuer>
+    <titleOfClass>COM</titleOfClass>
+    <cusip>111111111</cusip>
+    <value>5000000</value>
+    <shrsOrPrnAmt><sshPrnamt>50000</sshPrnamt><sshPrnamtType>SH</sshPrnamtType></shrsOrPrnAmt>
+  </infoTable>
+  <infoTable>
+    <nameOfIssuer>EXAMPLE ALPHA CORP</nameOfIssuer>
+    <titleOfClass>COM</titleOfClass>
+    <cusip>111111111</cusip>
+    <value>1000000</value>
+    <shrsOrPrnAmt><sshPrnamt>10000</sshPrnamt><sshPrnamtType>SH</sshPrnamtType></shrsOrPrnAmt>
+  </infoTable>
+  <infoTable>
+    <nameOfIssuer>EXAMPLE ALPHA CORP</nameOfIssuer>
+    <titleOfClass>COM</titleOfClass>
+    <cusip>111111111</cusip>
+    <value>300000</value>
+    <shrsOrPrnAmt><sshPrnamt>3000</sshPrnamt><sshPrnamtType>SH</sshPrnamtType></shrsOrPrnAmt>
+    <putCall>Call</putCall>
+  </infoTable>
+  <infoTable>
+    <nameOfIssuer><![CDATA[BETA & SONS INC]]></nameOfIssuer>
+    <titleOfClass>COM</titleOfClass>
+    <cusip>222222222</cusip>
+    <value>2500000</value>
+    <shrsOrPrnAmt><sshPrnamt>25000</sshPrnamt><sshPrnamtType>SH</sshPrnamtType></shrsOrPrnAmt>
+  </infoTable>
+  <infoTable>
+    <nameOfIssuer>GAMMA NOTES</nameOfIssuer>
+    <titleOfClass>NOTE</titleOfClass>
+    <cusip>333333333</cusip>
+    <value>800000</value>
+    <shrsOrPrnAmt><sshPrnamt>800000</sshPrnamt><sshPrnamtType>PRN</sshPrnamtType></shrsOrPrnAmt>
+  </infoTable>
+  <infoTable>
+    <nameOfIssuer>DELTA &amp; CO</nameOfIssuer>
+    <titleOfClass>COM</titleOfClass>
+    <cusip>444444444</cusip>
+    <value>400000</value>
+    <shrsOrPrnAmt><sshPrnamt>4000</sshPrnamt><sshPrnamtType>SH</sshPrnamtType></shrsOrPrnAmt>
+    <putCall>Put</putCall>
+  </infoTable>
+  <infoTable>
+    <nameOfIssuer>EPSILON LTD</nameOfIssuer>
+    <titleOfClass>COM</titleOfClass>
+    <cusip>555555555</cusip>
+    <value>100000</value>
+    <shrsOrPrnAmt><sshPrnamt>1000</sshPrnamt><sshPrnamtType>SH</sshPrnamtType></shrsOrPrnAmt>
+  </infoTable>
+  <infoTable>
+    <nameOfIssuer>ZETA BROKEN</nameOfIssuer>
+    <cusip>777777777</cusip>
+    <value>abc</value>
+    <shrsOrPrnAmt><sshPrnamt>10</sshPrnamt><sshPrnamtType>SH</sshPrnamtType></shrsOrPrnAmt>
+  </infoTable>
+  <infoTable>
+    <nameOfIssuer></nameOfIssuer>
+    <cusip>888888888</cusip>
+    <value>12345</value>
+    <shrsOrPrnAmt><sshPrnamt>10</sshPrnamt><sshPrnamtType>SH</sshPrnamtType></shrsOrPrnAmt>
+  </infoTable>
+  <infoTable>
+    <nameOfIssuer>ETA ZERO</nameOfIssuer>
+    <cusip>999999999</cusip>
+    <value>0</value>
+    <shrsOrPrnAmt><sshPrnamt>10</sshPrnamt><sshPrnamtType>SH</sshPrnamtType></shrsOrPrnAmt>
+  </infoTable>
+</informationTable>

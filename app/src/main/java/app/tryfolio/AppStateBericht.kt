@@ -1,0 +1,77 @@
+package app.tryfolio
+
+import app.tryfolio.data.Lang
+import app.tryfolio.engine.AbendBericht
+import app.tryfolio.engine.FuturesLeiste
+import app.tryfolio.engine.KalenderTermine
+import app.tryfolio.engine.MorgenBericht
+import app.tryfolio.i18n.I18n
+import app.tryfolio.i18n.Nachrichten0812Texte
+import app.tryfolio.plattform.Notifier
+import app.tryfolio.ui.Fmt
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import java.time.LocalDate
+import java.time.ZonedDateTime
+import java.time.format.TextStyle
+import java.util.Locale
+
+// Morgenbericht und Wochenvorschau (0.88): Pruefung mit dem Rueckblick (alle fuenf Minuten im Vordergrund, im Hintergrund mit den
+// Nachrichten). Beide sind ab Werk aus, melden je Tag oder Woche einmal und nichts ohne Inhalt. Ohne Antwort der Futures wird
+// nichts gemerkt, die naechste Pruefung versucht es im Zeitfenster erneut.
+internal suspend fun AppState.berichtePruefen(n: Notifier?) {
+    n ?: return
+    val s = runCatching { settings.flow.first() }.getOrDefault(settingsFlow.value)
+    if ((!s.morgenBericht && !s.wochenVorschau) || !s.notifications || store.gesperrt.value) return
+    val jetzt = ZonedDateTime.now()
+    val z0 = MorgenBericht.zuletzt(s.berichtZuletzt)
+    val morgen = s.morgenBericht && MorgenBericht.morgenFaellig(jetzt, z0)
+    val woche = s.wochenVorschau && MorgenBericht.wocheFaellig(jetzt, z0)
+    if (!morgen && !woche) return
+    I18n.lang = s.sprache
+    val tr = { k: String, w: List<String> -> Nachrichten0812Texte.t(k, *w.toTypedArray()) }
+    val heute = jetzt.toLocalDate()
+    val konto = account.value
+    val depot = konto.positions.filter { !it.isDerivative && it.qty > 0 }.map { it.symbol }.toSet()
+    val merkliste = konto.watchlist.toSet()
+    val sprache = if (s.sprache == Lang.DE) Locale.GERMAN else Locale.ENGLISH
+    var morgenTag = z0.morgen
+    var wocheTag = z0.woche
+
+    suspend fun zahlenAn(tage: List<LocalDate>) = withTimeoutOrNull(20_000L) {
+        val netz = runCatching { quartalszahlen(tage) }.getOrDefault(emptyMap())
+        tage.associateWith { t ->
+            val liste = netz[t].orEmpty()
+            liste + runCatching { eigeneZahlentermine(listOf(t), liste.map { it.symbol }.toSet()) }.getOrDefault(emptyList())
+        }
+    }.orEmpty()
+
+    if (morgen) {
+        val kurse = runCatching { market.snapshot(FuturesLeiste.SYMBOLE, 60_000L) }.getOrDefault(emptyMap())
+        val futures = FuturesLeiste.WERTE.mapNotNull { w ->
+            kurse[w.symbol]?.takeIf { it.prevClose > 0 && it.price > 0 }?.let { MorgenBericht.Futures(w.kurz, it.changePct) }
+        }
+        if (futures.isNotEmpty()) {
+            val zahlen = zahlenAn(listOf(heute))[heute].orEmpty()
+            val termine = AbendBericht.termine(heute, KalenderTermine.MAKRO, zahlen, depot, merkliste)
+            val zeilen = MorgenBericht.zeilenMorgen(futures, termine, pct = { Fmt.signedPct(it) }, tr = tr)
+            if (zeilen.isNotEmpty()) {
+                n.notify(Notifier.CHANNEL_RUECKBLICK, Nachrichten0812Texte.t("morgen.titel"), zeilen.joinToString("\n"), ziel = "rueckblick")
+                morgenTag = heute.toEpochDay()
+            }
+        }
+    }
+    if (woche) {
+        val tage = MorgenBericht.wochentage(heute)
+        val zahlen = zahlenAn(tage)
+        val proTag = tage.map { t -> t to AbendBericht.termine(t, KalenderTermine.MAKRO, zahlen[t].orEmpty(), depot, merkliste) }
+        val zeilen = MorgenBericht.zeilenWoche(proTag, { it.dayOfWeek.getDisplayName(TextStyle.SHORT, sprache) }, tr)
+        // Ohne Netz fehlen die Quartalszahlen: dann nur melden, wenn wenigstens feste Termine da sind, und trotzdem einmal je Woche
+        if (zeilen.isNotEmpty()) {
+            n.notify(Notifier.CHANNEL_RUECKBLICK, Nachrichten0812Texte.t("woche.titel"), zeilen.joinToString("\n"), ziel = "rueckblick")
+            wocheTag = heute.toEpochDay()
+        }
+    }
+    val neu = MorgenBericht.Zuletzt(morgenTag, wocheTag).text()
+    if (neu != s.berichtZuletzt) settings.update { it.copy(berichtZuletzt = neu) }
+}
