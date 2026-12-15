@@ -1,0 +1,24 @@
+{
+  "format": "etf",
+  "beschreibung": "UCITS-ETF-Bestandsliste als CSV (iShares, Vanguard, Xtrackers). Die Kopfzeile darf unter einem Vorspann stehen.",
+  "felder": [
+    {"id": "ticker", "aliasse": ["Ticker", "Emittententicker", "Symbol", "Ticker Symbol", "Issuer Ticker"], "pflicht": false},
+    {"id": "name", "aliasse": ["Name", "Holding name", "Holding", "Security name", "Security", "Bezeichnung", "Wertpapier", "Constituent"], "pflicht": true},
+    {"id": "isin", "aliasse": ["ISIN"], "pflicht": false},
+    {"id": "gewicht", "aliasse": ["Weight", "Weight (%)", "Weighting", "Gewichtung", "Gewicht", "% of market value", "% of fund", "% of net assets", "Allocation", "Anteil", "Fund weight"], "pflicht": true},
+    {"id": "sektor", "aliasse": ["Sector", "Sektor", "Industry", "Industry classification", "GICS Sector"], "pflicht": false},
+    {"id": "land", "aliasse": ["Location", "Standort", "Country", "Land"], "pflicht": false},
+    {"id": "waehrung", "aliasse": ["Market Currency", "Marktwaehrung", "Currency", "Waehrung"], "pflicht": false},
+    {"id": "anlageklasse", "aliasse": ["Asset Class", "Anlageklasse", "Type of security", "Security type"], "pflicht": false}
+  ],
+  "voreinstellungen": [
+    {"id": "ishares", "name": "iShares", "erkennung": ["Ticker", "Name", "Asset Class", "Market Value"],
+     "zuordnung": {"ticker": "Ticker", "name": "Name", "sektor": "Sector", "anlageklasse": "Asset Class", "gewicht": "Weight (%)", "land": "Location", "waehrung": "Market Currency"}},
+    {"id": "ishares", "name": "iShares", "erkennung": ["Emittententicker", "Name", "Anlageklasse", "Marktwert"],
+     "zuordnung": {"ticker": "Emittententicker", "name": "Name", "sektor": "Sektor", "anlageklasse": "Anlageklasse", "gewicht": "Gewichtung (%)", "land": "Standort", "waehrung": "Marktwaehrung"}},
+    {"id": "xtrackers", "name": "Xtrackers", "erkennung": ["Name", "ISIN", "Type of Security", "Weighting"],
+     "zuordnung": {"name": "Name", "isin": "ISIN", "gewicht": "Weighting", "sektor": "Industry Classification", "land": "Country", "waehrung": "Currency", "anlageklasse": "Type of Security"}},
+    {"id": "vanguard", "name": "Vanguard", "erkennung": ["Holding name"],
+     "zuordnung": {"name": "Holding name", "ticker": "Ticker", "gewicht": "% of market value", "sektor": "Sector", "land": "Region"}}
+  ]
+}

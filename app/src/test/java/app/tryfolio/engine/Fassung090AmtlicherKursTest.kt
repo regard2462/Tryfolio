@@ -1,0 +1,28 @@
+package app.tryfolio.engine
+
+import app.tryfolio.data.Lang
+import app.tryfolio.i18n.I18n
+import app.tryfolio.i18n.S
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+// [0.90] Hinweis "Amtlicher Kurs" fuer Sudan, Jemen, Libyen und Myanmar auf der Laenderseite.
+class Fassung090AmtlicherKursTest {
+    @After fun zurueck() { I18n.lang = Lang.DE }
+
+    @Test fun vierLaenderUeberIsoCode() {
+        assertEquals(listOf("SDN", "YEM", "LBY", "MMR"), AmtlicherKurs.laender)
+        listOf("SDN", "YEM", "LBY", "MMR", "sdn").forEach { assertTrue(it, AmtlicherKurs.gilt(it)) }
+        listOf("DEU", "USA", "IRN", "", null).forEach { assertFalse(it.toString(), AmtlicherKurs.gilt(it)) }
+    }
+
+    @Test fun textDeutschUndEnglisch() {
+        I18n.lang = Lang.DE
+        assertEquals("Amtlicher Kurs, Marktkurs deutlich höher.", S.ml("vw.amtlich"))
+        I18n.lang = Lang.EN
+        assertEquals("Official rate, market rate much higher.", S.ml("vw.amtlich"))
+    }
+}

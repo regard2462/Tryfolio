@@ -1,0 +1,34 @@
+{
+  "format": "optionen",
+  "beschreibung": "Historische Optionsketten als CSV oder Parquet (Databento, Cboe DataShop, ORATS). Je Zeile ein Kontrakt, bei ORATS Call und Put in einer Zeile.",
+  "felder": [
+    {"id": "datum", "aliasse": ["quote_date", "trade_date", "tradedate", "date", "ts_event", "timestamp", "ts_recv", "asof", "data_date"], "pflicht": true},
+    {"id": "underlying", "aliasse": ["underlying_symbol", "underlying", "ticker", "root", "root_symbol", "und", "symbol_root", "underlying_ticker"], "pflicht": false},
+    {"id": "kontrakt", "aliasse": ["symbol", "raw_symbol", "contract", "contract_symbol", "option_symbol", "osi"], "pflicht": false},
+    {"id": "verfall", "aliasse": ["expiration", "expiry", "expirdate", "expir_date", "expiration_date", "expire_date"], "pflicht": false},
+    {"id": "strike", "aliasse": ["strike", "strike_price"], "pflicht": false},
+    {"id": "art", "aliasse": ["option_type", "type", "cp", "call_put", "putcall", "right", "instrument_class", "cp_flag"], "pflicht": false},
+    {"id": "bid", "aliasse": ["bid", "bid_px", "bid_px_00", "bid_eod", "bid_1545", "bid_price"], "pflicht": false},
+    {"id": "ask", "aliasse": ["ask", "ask_px", "ask_px_00", "ask_eod", "ask_1545", "ask_price"], "pflicht": false},
+    {"id": "last", "aliasse": ["last", "close", "last_price", "trade_price", "price", "mark"], "pflicht": false},
+    {"id": "volumen", "aliasse": ["volume", "trade_volume", "vol", "size"], "pflicht": false},
+    {"id": "offen", "aliasse": ["open_interest", "openinterest", "oi"], "pflicht": false},
+    {"id": "iv", "aliasse": ["implied_volatility", "implied_volatility_1545", "iv", "impliedvolatility", "mid_iv", "smv_vol"], "pflicht": false},
+    {"id": "spot", "aliasse": ["underlying_price", "stkpx", "spot_px", "spot", "active_underlying_price_1545", "implied_underlying_price_1545", "underlying_close"], "pflicht": false},
+    {"id": "cbid", "aliasse": ["cbidpx"], "pflicht": false},
+    {"id": "cask", "aliasse": ["caskpx"], "pflicht": false},
+    {"id": "cvol", "aliasse": ["cvolu"], "pflicht": false},
+    {"id": "coi", "aliasse": ["coi"], "pflicht": false},
+    {"id": "civ", "aliasse": ["cmidiv"], "pflicht": false},
+    {"id": "pbid", "aliasse": ["pbidpx"], "pflicht": false},
+    {"id": "pask", "aliasse": ["paskpx"], "pflicht": false},
+    {"id": "pvol", "aliasse": ["pvolu"], "pflicht": false},
+    {"id": "poi", "aliasse": ["poi"], "pflicht": false},
+    {"id": "piv", "aliasse": ["pmidiv"], "pflicht": false}
+  ],
+  "voreinstellungen": [
+    {"id": "orats", "name": "ORATS", "erkennung": ["cbidpx", "pbidpx", "strike"], "zuordnung": {}},
+    {"id": "cboe", "name": "Cboe", "erkennung": ["underlying_symbol", "quote_date", "option_type"], "zuordnung": {}},
+    {"id": "databento", "name": "Databento", "erkennung": ["ts_event", "instrument_id", "symbol"], "zuordnung": {}}
+  ]
+}

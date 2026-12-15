@@ -1,0 +1,900 @@
+{
+ "klassenStand": "Juni 2025",
+ "klassen": {
+  "d": [
+   "AUS",
+   "AUT",
+   "BEL",
+   "CAN",
+   "DNK",
+   "FIN",
+   "FRA",
+   "DEU",
+   "HKG",
+   "IRL",
+   "ISR",
+   "ITA",
+   "JPN",
+   "NLD",
+   "NZL",
+   "NOR",
+   "PRT",
+   "SGP",
+   "ESP",
+   "SWE",
+   "CHE",
+   "GBR",
+   "USA"
+  ],
+  "e": [
+   "BRA",
+   "CHL",
+   "CHN",
+   "COL",
+   "CZE",
+   "EGY",
+   "GRC",
+   "HUN",
+   "IND",
+   "IDN",
+   "KOR",
+   "KWT",
+   "MYS",
+   "MEX",
+   "PER",
+   "PHL",
+   "POL",
+   "QAT",
+   "SAU",
+   "ZAF",
+   "TWN",
+   "THA",
+   "TUR",
+   "ARE"
+  ],
+  "f": [
+   "BHR",
+   "BGD",
+   "HRV",
+   "EST",
+   "ISL",
+   "JOR",
+   "KAZ",
+   "KEN",
+   "LTU",
+   "MUS",
+   "MAR",
+   "NGA",
+   "OMN",
+   "ROU",
+   "SRB",
+   "SVN",
+   "LKA",
+   "TUN",
+   "VNM",
+   "BEN",
+   "BFA",
+   "GNB",
+   "CIV",
+   "MLI",
+   "NER",
+   "SEN",
+   "TGO"
+  ],
+  "s": [
+   "ARG",
+   "PAK",
+   "LBN",
+   "UKR"
+  ],
+  "x": [
+   "RUS"
+  ]
+ },
+ "q": [
+  {
+   "k": "msci",
+   "n": "MSCI Market Classification (Länderliste, Stand Juni 2025)",
+   "u": "https://www.msci.com/"
+  },
+  {
+   "k": "ftse",
+   "n": "FTSE Russell Equity Country Classification (öffentliche Mitteilung, Oktober 2025)",
+   "u": "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/country-classification/ftse-country-classification-update-2025.pdf"
+  },
+  {
+   "k": "vdem",
+   "n": "V-Dem v16 über Our World in Data (CC BY-SA 4.0)",
+   "u": "https://ourworldindata.org/"
+  },
+  {
+   "k": "cbie",
+   "n": "Romelli, Zentralbankunabhängigkeit CBIE (Harvard Dataverse, CC0)",
+   "u": "https://doi.org/10.7910/DVN/2KMIVW"
+  },
+  {
+   "k": "wb",
+   "n": "Weltbank, Börsenwert zum BIP und Zahl gelisteter Firmen (CM.MKT.LCAP.GD.ZS, CM.MKT.LDOM.NO, CC BY 4.0)",
+   "u": "https://data.worldbank.org/indicator/CM.MKT.LCAP.GD.ZS"
+  },
+  {
+   "k": "wp",
+   "n": "Wikipedia, Listen der Börsen (CC BY-SA 4.0)",
+   "u": "https://en.wikipedia.org/wiki/Category:Lists_of_stock_exchanges"
+  },
+  {
+   "k": "cia",
+   "n": "CIA World Factbook, Zeitunterschied der Hauptstadt (gemeinfrei)",
+   "u": "https://www.cia.gov/the-world-factbook/"
+  },
+  {
+   "k": "pol",
+   "n": "ISO 10383, IOSCO-Mitglieder und Wikidata (CC0), Börsen und Aufsichten",
+   "u": "https://www.iso20022.org/market-identifier-codes"
+  },
+  {
+   "k": "h",
+   "n": "Webseiten der Börsen und Aufsichten",
+   "u": null
+  }
+ ],
+ "laender": {
+  "USA": {
+   "n": "NYSE und Nasdaq",
+   "o": "ICE und Nasdaq Inc.",
+   "s": "SEC",
+   "si": "t",
+   "z": "09:30 bis 16:00",
+   "a": 1,
+   "ls": {
+    "de": "Erlaubt, Leihe nötig (Reg SHO), Preisgrenze nach starkem Kursfall",
+    "en": "Allowed, borrow required (Reg SHO), price test after a sharp fall"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "CAN": {
+   "n": "Toronto Stock Exchange",
+   "o": "TMX Group",
+   "s": "Provinzaufsichten (CSA)",
+   "si": "t",
+   "z": "09:30 bis 16:00",
+   "a": 1,
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "MEX": {
+   "n": "Bolsa Mexicana de Valores",
+   "o": "Grupo BMV",
+   "s": "CNBV",
+   "si": "g",
+   "z": "08:30 bis 15:00",
+   "a": 1,
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "BRA": {
+   "n": "B3",
+   "o": "B3 S.A.",
+   "s": "CVM",
+   "si": "t",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt über Wertpapierleihe",
+    "en": "Allowed via securities lending"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen, Registrierung bei CVM und Zentralbank",
+    "en": "Open, registration with CVM and central bank"
+   },
+   "z": "10:00 bis 17:00, mit US-Sommerzeit bis 18:00"
+  },
+  "ARG": {
+   "n": "Bolsas y Mercados Argentinos (BYMA)",
+   "o": "BYMA",
+   "s": "CNV",
+   "si": "g",
+   "z": "11:00 bis 17:00",
+   "az": "k",
+   "at": {
+    "de": "Devisenregeln beschränken Gewinn- und Kapitalrückführung, Lockerungen seit 2025",
+    "en": "Currency rules restrict repatriation of profits and capital, eased since 2025"
+   }
+  },
+  "GBR": {
+   "n": "London Stock Exchange",
+   "o": "LSEG",
+   "s": "FCA",
+   "si": "t",
+   "z": "08:00 bis 16:30",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, Netto-Positionen werden gemeldet",
+    "en": "Allowed, net positions are reported"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "DEU": {
+   "n": "Frankfurter Wertpapierbörse (Xetra)",
+   "o": "Deutsche Börse AG",
+   "s": "BaFin",
+   "si": "g",
+   "z": "09:00 bis 17:30",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, ungedeckt verboten, Meldung ab 0,1 % und öffentlich ab 0,5 % (EU-Regel)",
+    "en": "Allowed, naked short selling banned, reporting from 0.1% and public from 0.5% (EU rule)"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "FRA": {
+   "n": "Euronext Paris",
+   "o": "Euronext",
+   "s": "AMF",
+   "si": "u",
+   "z": "09:00 bis 17:30",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, ungedeckt verboten, Meldung ab 0,1 % und öffentlich ab 0,5 % (EU-Regel)",
+    "en": "Allowed, naked short selling banned, reporting from 0.1% and public from 0.5% (EU rule)"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "ITA": {
+   "n": "Borsa Italiana",
+   "o": "Euronext",
+   "s": "Consob",
+   "si": "u",
+   "z": "09:00 bis 17:30",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, ungedeckt verboten, Meldung ab 0,1 % und öffentlich ab 0,5 % (EU-Regel)",
+    "en": "Allowed, naked short selling banned, reporting from 0.1% and public from 0.5% (EU rule)"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "ESP": {
+   "n": "Bolsas y Mercados Españoles (BME)",
+   "o": "SIX Group",
+   "s": "CNMV",
+   "si": "t",
+   "z": "09:00 bis 17:30",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, ungedeckt verboten, Meldung ab 0,1 % und öffentlich ab 0,5 % (EU-Regel)",
+    "en": "Allowed, naked short selling banned, reporting from 0.1% and public from 0.5% (EU rule)"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "NLD": {
+   "n": "Euronext Amsterdam",
+   "o": "Euronext",
+   "s": "AFM",
+   "si": "u",
+   "z": "09:00 bis 17:30",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, ungedeckt verboten, Meldung ab 0,1 % und öffentlich ab 0,5 % (EU-Regel)",
+    "en": "Allowed, naked short selling banned, reporting from 0.1% and public from 0.5% (EU rule)"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "CHE": {
+   "n": "SIX Swiss Exchange",
+   "o": "SIX Group",
+   "s": "FINMA",
+   "si": "u",
+   "z": "09:00 bis 17:30",
+   "a": 2,
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "SWE": {
+   "n": "Nasdaq Stockholm",
+   "o": "Nasdaq Nordic",
+   "s": "Finansinspektionen",
+   "si": "g",
+   "z": "09:00 bis 17:30",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, ungedeckt verboten, Meldung ab 0,1 % und öffentlich ab 0,5 % (EU-Regel)",
+    "en": "Allowed, naked short selling banned, reporting from 0.1% and public from 0.5% (EU rule)"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "POL": {
+   "n": "Giełda Papierów Wartościowych (GPW)",
+   "o": "GPW",
+   "s": "KNF",
+   "si": "t",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, ungedeckt verboten, Meldung ab 0,1 % und öffentlich ab 0,5 % (EU-Regel)",
+    "en": "Allowed, naked short selling banned, reporting from 0.1% and public from 0.5% (EU rule)"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "JPN": {
+   "n": "Tokyo Stock Exchange",
+   "o": "Japan Exchange Group",
+   "s": "FSA",
+   "si": "g",
+   "z": "09:00 bis 11:30 und 12:30 bis 15:30",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, ungedeckt verboten, Meldung ab 0,2 %",
+    "en": "Allowed, naked short selling banned, reporting from 0.2%"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "CHN": {
+   "n": "Shanghai und Shenzhen",
+   "o": "SSE und SZSE",
+   "s": "CSRC",
+   "si": "g",
+   "z": "09:30 bis 11:30 und 13:00 bis 15:00",
+   "a": 1,
+   "ls": {
+    "de": "Stark eingeschränkt, nur gelistete Aktien über Wertpapierleihe",
+    "en": "Heavily restricted, listed stocks only via securities lending"
+   },
+   "az": "b",
+   "at": {
+    "de": "Zugang über Stock Connect oder Zulassung als QFII, mit Quoten und Kapitalverkehrsregeln",
+    "en": "Access via Stock Connect or QFII licence, with quotas and capital rules"
+   }
+  },
+  "HKG": {
+   "n": "Hong Kong Stock Exchange",
+   "o": "HKEX",
+   "s": "SFC",
+   "si": "t",
+   "z": "09:30 bis 12:00 und 13:00 bis 16:00",
+   "a": 2,
+   "ls": {
+    "de": "Nur für zugelassene Aktien",
+    "en": "Only for approved stocks"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "TWN": {
+   "n": "Taiwan Stock Exchange",
+   "o": "TWSE",
+   "s": "FSC",
+   "si": "g",
+   "z": "09:00 bis 13:30",
+   "a": 2,
+   "az": "b",
+   "at": {
+    "de": "Registrierung ausländischer Anleger nötig",
+    "en": "Foreign investors must register"
+   }
+  },
+  "KOR": {
+   "n": "Korea Exchange",
+   "o": "KRX",
+   "s": "FSC und FSS",
+   "si": "g",
+   "z": "09:00 bis 15:30",
+   "a": 2,
+   "ls": {
+    "de": "Seit März 2025 wieder erlaubt, nur gedeckt (Verbot von 2023 bis 2025)",
+    "en": "Allowed again since March 2025, covered only (banned 2023 to 2025)"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "IND": {
+   "n": "NSE und BSE",
+   "o": "NSE und BSE",
+   "s": "SEBI",
+   "si": "t",
+   "z": "09:15 bis 15:30",
+   "a": 1,
+   "ls": {
+    "de": "Ungedeckt nur innerhalb des Handelstags, sonst nur mit Wertpapierleihe",
+    "en": "Naked only within the trading day, otherwise only with securities lending"
+   },
+   "az": "b",
+   "at": {
+    "de": "Registrierung als ausländischer Portfolioinvestor, Obergrenzen je Branche",
+    "en": "Registration as foreign portfolio investor, sector caps"
+   }
+  },
+  "SGP": {
+   "n": "Singapore Exchange",
+   "o": "SGX Group",
+   "s": "MAS",
+   "si": "g",
+   "z": "09:00 bis 17:00",
+   "a": 2,
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "AUS": {
+   "n": "Australian Securities Exchange",
+   "o": "ASX",
+   "s": "ASIC",
+   "si": "t",
+   "z": "10:00 bis 16:00",
+   "a": 2,
+   "ls": {
+    "de": "Nur gedeckt erlaubt, große Positionen werden gemeldet",
+    "en": "Covered only, large positions are reported"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "SAU": {
+   "n": "Tadawul",
+   "o": "Saudi Tadawul Group",
+   "s": "CMA",
+   "si": "g",
+   "z": "10:00 bis 15:00 (Sonntag bis Donnerstag)",
+   "a": 2,
+   "az": "b",
+   "at": {
+    "de": "Zugang für qualifizierte ausländische Anleger, Eigentumsgrenzen",
+    "en": "Access for qualified foreign investors, ownership limits"
+   }
+  },
+  "ARE": {
+   "n": "Dubai Financial Market",
+   "o": "DFM",
+   "s": "SCA",
+   "si": "g",
+   "z": "10:00 bis 15:00",
+   "a": 2,
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "TUR": {
+   "n": "Borsa Istanbul",
+   "o": "Borsa Istanbul",
+   "s": "Kapitalmarktbehörde (SPK)",
+   "si": "t",
+   "z": "10:00 bis 18:00",
+   "a": 2,
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "ZAF": {
+   "n": "Johannesburg Stock Exchange",
+   "o": "JSE",
+   "s": "FSCA",
+   "si": "t",
+   "z": "09:00 bis 17:00",
+   "a": 3,
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "ISR": {
+   "n": "Tel Aviv Stock Exchange",
+   "o": "TASE",
+   "s": "Israel Securities Authority",
+   "si": "t",
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "IDN": {
+   "n": "Indonesia Stock Exchange",
+   "o": "IDX",
+   "s": "OJK",
+   "si": "t",
+   "a": 2,
+   "az": "b",
+   "at": {
+    "de": "Offen mit Beschränkungen je Branche",
+    "en": "Open with restrictions by sector"
+   },
+   "z": "09:00 bis 12:00 und 13:30 bis 15:49 (Montag bis Donnerstag)"
+  },
+  "THA": {
+   "n": "Stock Exchange of Thailand",
+   "o": "SET",
+   "s": "SEC Thailand",
+   "si": "t",
+   "z": "10:00 bis 12:30 und 14:30 bis 16:30",
+   "a": 2,
+   "az": "b",
+   "at": {
+    "de": "Ausländerquoten je Branche",
+    "en": "Foreign ownership quotas by sector"
+   }
+  },
+  "DNK": {
+   "n": "Nasdaq Copenhagen",
+   "o": "Nasdaq Nordic",
+   "s": "Finanstilsynet",
+   "si": "g",
+   "z": "09:00 bis 17:00",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, ungedeckt verboten, Meldung ab 0,1 % und öffentlich ab 0,5 % (EU-Regel)",
+    "en": "Allowed, naked short selling banned, reporting from 0.1% and public from 0.5% (EU rule)"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "FIN": {
+   "n": "Nasdaq Helsinki",
+   "o": "Nasdaq Nordic",
+   "s": "Finanssivalvonta (FIN-FSA)",
+   "si": "t",
+   "z": "10:00 bis 18:25",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, ungedeckt verboten, Meldung ab 0,1 % und öffentlich ab 0,5 % (EU-Regel)",
+    "en": "Allowed, naked short selling banned, reporting from 0.1% and public from 0.5% (EU rule)"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "AUT": {
+   "n": "Wiener Börse",
+   "o": "Wiener Börse AG",
+   "s": "FMA",
+   "si": "t",
+   "z": "09:00 bis 17:30",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, ungedeckt verboten, Meldung ab 0,1 % und öffentlich ab 0,5 % (EU-Regel)",
+    "en": "Allowed, naked short selling banned, reporting from 0.1% and public from 0.5% (EU rule)"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "NOR": {
+   "n": "Oslo Børs",
+   "o": "Euronext",
+   "s": "Finanstilsynet",
+   "si": "t",
+   "z": "09:00 bis 16:20",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, ungedeckt verboten, Meldung ab 0,1 % und öffentlich ab 0,5 % (EU-Regel)",
+    "en": "Allowed, naked short selling banned, reporting from 0.1% and public from 0.5% (EU rule)"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "IRL": {
+   "n": "Euronext Dublin",
+   "o": "Euronext",
+   "s": "Central Bank of Ireland",
+   "si": "t",
+   "z": "08:00 bis 16:30",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, ungedeckt verboten, Meldung ab 0,1 % und öffentlich ab 0,5 % (EU-Regel)",
+    "en": "Allowed, naked short selling banned, reporting from 0.1% and public from 0.5% (EU rule)"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "LUX": {
+   "n": "Bourse de Luxembourg",
+   "o": "Luxembourg Stock Exchange (LuxSE)",
+   "s": "CSSF",
+   "si": "t",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, ungedeckt verboten, Meldung ab 0,1 % und öffentlich ab 0,5 % (EU-Regel)",
+    "en": "Allowed, naked short selling banned, reporting from 0.1% and public from 0.5% (EU rule)"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "BEL": {
+   "n": "Euronext Brussels",
+   "o": "Euronext",
+   "s": "FSMA",
+   "si": "u",
+   "z": "09:00 bis 17:30",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, ungedeckt verboten, Meldung ab 0,1 % und öffentlich ab 0,5 % (EU-Regel)",
+    "en": "Allowed, naked short selling banned, reporting from 0.1% and public from 0.5% (EU rule)"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "CZE": {
+   "n": "Prague Stock Exchange",
+   "o": "CEE Stock Exchange Group",
+   "s": "Česká národní banka",
+   "si": "u",
+   "z": "09:00 bis 16:20",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, ungedeckt verboten, Meldung ab 0,1 % und öffentlich ab 0,5 % (EU-Regel)",
+    "en": "Allowed, naked short selling banned, reporting from 0.1% and public from 0.5% (EU rule)"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "CYP": {
+   "n": "Cyprus Stock Exchange",
+   "o": "Cyprus Stock Exchange",
+   "s": "CySEC",
+   "si": "t",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, ungedeckt verboten, Meldung ab 0,1 % und öffentlich ab 0,5 % (EU-Regel)",
+    "en": "Allowed, naked short selling banned, reporting from 0.1% and public from 0.5% (EU rule)"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "GRC": {
+   "n": "Athens Exchange",
+   "o": "Athens Exchange Group",
+   "s": "Hellenic Capital Market Commission",
+   "si": "t",
+   "z": "10:15 bis 17:20",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, ungedeckt verboten, Meldung ab 0,1 % und öffentlich ab 0,5 % (EU-Regel)",
+    "en": "Allowed, naked short selling banned, reporting from 0.1% and public from 0.5% (EU rule)"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "BGR": {
+   "n": "Bulgarian Stock Exchange",
+   "o": "BSE-Sofia",
+   "s": "Financial Supervision Commission",
+   "si": "t",
+   "a": 2,
+   "ls": {
+    "de": "Erlaubt, ungedeckt verboten, Meldung ab 0,1 % und öffentlich ab 0,5 % (EU-Regel)",
+    "en": "Allowed, naked short selling banned, reporting from 0.1% and public from 0.5% (EU rule)"
+   },
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "URY": {
+   "n": "Bolsa de Valores de Montevideo",
+   "o": "Bolsa de Valores de Montevideo",
+   "s": "Banco Central del Uruguay",
+   "si": "t",
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "BMU": {
+   "n": "Bermuda Stock Exchange",
+   "o": "Bermuda Stock Exchange",
+   "s": "Bermuda Monetary Authority",
+   "si": "t",
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "GGY": {
+   "n": "The International Stock Exchange",
+   "o": "TISE Group",
+   "s": "Guernsey Financial Services Commission",
+   "si": "t",
+   "az": "o",
+   "at": {
+    "de": "Offen für Ausländer",
+    "en": "Open to foreign investors"
+   }
+  },
+  "RUS": {
+   "n": "Moscow Exchange",
+   "o": "Moscow Exchange",
+   "s": "Bank of Russia",
+   "si": "t",
+   "z": "09:50 bis 18:50",
+   "a": 2,
+   "az": "k",
+   "at": {
+    "de": "Sanktionen und Kapitalverkehrskontrollen sperren ausländische Anleger weitgehend",
+    "en": "Sanctions and capital controls largely block foreign investors"
+   }
+  }
+ },
+ "ftse": {
+  "stand": "Oktober 2025",
+  "d": [
+   "AUS",
+   "AUT",
+   "BEL",
+   "LUX",
+   "CAN",
+   "DNK",
+   "FIN",
+   "FRA",
+   "DEU",
+   "HKG",
+   "IRL",
+   "ISR",
+   "ITA",
+   "JPN",
+   "NLD",
+   "NZL",
+   "NOR",
+   "POL",
+   "PRT",
+   "SGP",
+   "KOR",
+   "ESP",
+   "SWE",
+   "CHE",
+   "GBR",
+   "USA"
+  ],
+  "a": [
+   "BRA",
+   "CZE",
+   "GRC",
+   "HUN",
+   "MYS",
+   "MEX",
+   "ZAF",
+   "TWN",
+   "THA",
+   "TUR"
+  ],
+  "s": [
+   "CHL",
+   "CHN",
+   "COL",
+   "EGY",
+   "ISL",
+   "IND",
+   "IDN",
+   "KWT",
+   "PHL",
+   "QAT",
+   "ROU",
+   "SAU",
+   "ARE"
+  ],
+  "f": [
+   "BHR",
+   "BGD",
+   "BWA",
+   "BGR",
+   "CIV",
+   "HRV",
+   "CYP",
+   "EST",
+   "GHA",
+   "JOR",
+   "KAZ",
+   "KEN",
+   "LVA",
+   "LTU",
+   "MLT",
+   "MUS",
+   "MNG",
+   "MAR",
+   "OMN",
+   "PAK",
+   "PSE",
+   "PER",
+   "MKD",
+   "SRB",
+   "SVK",
+   "SVN",
+   "LKA",
+   "TZA",
+   "TUN",
+   "VNM"
+  ]
+ }
+}

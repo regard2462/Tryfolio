@@ -1,0 +1,31 @@
+{
+  "id": "eodhd",
+  "name": "EODHD",
+  "beschreibung": "Fundamentaldaten ueber die Fundamentals-API von EODHD mit dem eigenen Schluessel der Person (derselbe wie fuer die Nachrichten).",
+  "auth": {"ort": "query", "name": "api_token"},
+  "basis": "https://eodhd.com/api",
+  "symbol": "eodhd",
+  "endpunkte": [
+    {
+      "art": "guv",
+      "url": "{basis}/fundamentals/{symbol}?filter=Financials::Income_Statement&fmt=json",
+      "ausgaben": [{"periode": "jahr", "wurzel": "yearly"}, {"periode": "quartal", "wurzel": "quarterly"}],
+      "form": "karte", "datum": "date", "waehrung": "currency_symbol",
+      "felder": {"umsatz": "totalRevenue", "brutto": "grossProfit", "betrieb": "operatingIncome", "gewinn": "netIncome", "ebitda": "ebitda"}
+    },
+    {
+      "art": "bilanz",
+      "url": "{basis}/fundamentals/{symbol}?filter=Financials::Balance_Sheet&fmt=json",
+      "ausgaben": [{"periode": "jahr", "wurzel": "yearly"}, {"periode": "quartal", "wurzel": "quarterly"}],
+      "form": "karte", "datum": "date", "waehrung": "currency_symbol",
+      "felder": {"aktiva": "totalAssets", "schulden": "shortLongTermDebtTotal", "eigenkapital": "totalStockholderEquity", "kasse": "cash"}
+    },
+    {
+      "art": "cashflow",
+      "url": "{basis}/fundamentals/{symbol}?filter=Financials::Cash_Flow&fmt=json",
+      "ausgaben": [{"periode": "jahr", "wurzel": "yearly"}, {"periode": "quartal", "wurzel": "quarterly"}],
+      "form": "karte", "datum": "date", "waehrung": "currency_symbol",
+      "felder": {"cfbetrieb": "totalCashFromOperatingActivities", "fcf": "freeCashFlow"}
+    }
+  ]
+}

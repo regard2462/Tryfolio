@@ -1,0 +1,68 @@
+{
+ "fundName": "iShares Core DAX® UCITS ETF (DE)",
+ "componentsByNameMap": {
+  "holdings": {
+   "containersByNameMap": {
+    "all": {
+     "dataPointsByNameMap": {
+      "assetClass": {
+       "value": [
+        "Aktien",
+        "Aktien",
+        "Aktien",
+        "Aktien",
+        "Aktien",
+        "Aktien",
+        "Aktien",
+        "Aktien",
+        "Geldmarkt"
+       ]
+      },
+      "holdingPercent": {
+       "value": [
+        11.27232,
+        10.6277,
+        10.10503,
+        6.60362,
+        5.88272,
+        5.42353,
+        4.26056,
+        3.41518,
+        0.04576
+       ]
+      },
+      "isin": {
+       "value": [
+        "DE0007164600",
+        "DE0007236101",
+        "DE0008404005",
+        "NL0000235190",
+        "DE000ENER6Y0",
+        "DE0005557508",
+        "DE0008430026",
+        "DE0005810055",
+        null
+       ]
+      },
+      "issueName": {
+       "value": [
+        "SAP",
+        "SIEMENS N AG",
+        "ALLIANZ",
+        "AIRBUS",
+        "SIEMENS ENERGY N AG",
+        "DEUTSCHE TELEKOM N AG",
+        "MUENCHENER RUECKVERSICHERUNGS-GESE",
+        "DEUTSCHE BOERSE AG",
+        "EUR CASH"
+       ]
+      },
+      "asOfDate": {
+       "value": 20261127
+      }
+     }
+    }
+   }
+  }
+ }
+}

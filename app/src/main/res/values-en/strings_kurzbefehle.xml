@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kurzbefehl_alarme">Alerts</string>
+    <string name="kurzbefehl_alarme_lang">Alerts and notifications</string>
+    <string name="kurzbefehl_quartale">Earnings</string>
+    <string name="kurzbefehl_quartale_lang">Earnings dates</string>
+    <string name="kurzbefehl_suche">Search</string>
+    <string name="kurzbefehl_suche_lang">Search a security</string>
+</resources>

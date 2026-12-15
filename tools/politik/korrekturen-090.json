@@ -1,0 +1,658 @@
+{
+ "hinweis": "Korrekturen von Hand aus Globus Teil A (15.12.2026, Quellen in pruef090/globus/behoben-a.md). Sie ersetzen nach der Erzeugung je Land die genannten Felder (null = Feld entfernen) und verhindern, dass eine Neuerzeugung aus Factbook, Wikidata und Wikipedia die berichtigten Werte zurueckdreht. Beim naechsten Jahreslauf pruefen, ob die Quellen inzwischen stimmen, dann Eintrag streichen.",
+ "politik.json": {
+  "ARG": {
+   "p": {
+    "n": "National Congress",
+    "k": [
+     {
+      "n": "Chamber of Deputies",
+      "s": 257,
+      "t": "u"
+     },
+     {
+      "n": "Senate",
+      "s": 72,
+      "t": "o"
+     }
+    ],
+    "pk": "Chamber of Deputies",
+    "m": [
+     {
+      "n": "La Libertad Avanza (LLA)",
+      "s": 95
+     },
+     {
+      "n": {
+       "de": "Fuerza Patria (Unión por la Patria)",
+       "en": "Fuerza Patria (Union for the Homeland)"
+      },
+      "s": 93
+     },
+     {
+      "n": "Provincias Unidas",
+      "s": 18
+     }
+    ],
+    "pd": "2025-10-26"
+   },
+   "b": [
+    {
+     "k": "zb",
+     "n": "Central Bank of Argentina",
+     "u": "https://www.bcra.gob.ar/en/"
+    },
+    {
+     "c": "CNV",
+     "k": "wa",
+     "n": "Comisión Nacional de Valores",
+     "u": "https://www.cnv.gob.ar/"
+    },
+    {
+     "c": "BCBA",
+     "k": "bo",
+     "n": "Bolsa de Comercio de Buenos Aires",
+     "u": "https://www.labolsa.com.ar/"
+    },
+    {
+     "c": "BCR",
+     "k": "bo",
+     "n": "Bolsa de Comercio Rosario",
+     "u": "https://www.bcr.com.ar/"
+    },
+    {
+     "k": "bo",
+     "n": "Bolsa de Comercio de Cordoba",
+     "u": "https://www.bolsacba.com.ar/"
+    },
+    {
+     "k": "bo",
+     "n": "Bolsa de Comercio de Mendoza S.A",
+     "u": "https://www.bolsamza.com.ar/"
+    },
+    {
+     "k": "bo",
+     "n": "Bolsa de Comercio de Santa Fe",
+     "u": "https://www.bcsf.com.ar/"
+    },
+    {
+     "k": "st",
+     "n": "Revenue and Customs Control Agency (ARCA)",
+     "u": "https://www.arca.gob.ar/",
+     "c": "ARCA",
+     "x": "Agencia de Recaudación y Control Aduanero"
+    },
+    {
+     "k": "sa",
+     "n": "Instituto Nacional de Estadística y Censos",
+     "u": "https://www.indec.gob.ar/"
+    }
+   ],
+   "w": {
+    "n": {
+     "de": "Präsidentschafts- und Parlamentswahl",
+     "en": "Presidential and parliamentary election"
+    },
+    "d": "2027-10-24"
+   }
+  },
+  "BRA": {
+   "p": {
+    "n": "National Congress",
+    "k": [
+     {
+      "n": "Chamber of Deputies",
+      "s": 513,
+      "t": "u"
+     },
+     {
+      "n": "Federal Senate",
+      "s": 81,
+      "t": "o"
+     }
+    ],
+    "pk": "Chamber of Deputies",
+    "m": [
+     {
+      "n": "Liberal Party (PL)",
+      "s": 121
+     },
+     {
+      "n": {
+       "de": "Brasil da Esperança (PT, PCdoB, PV)",
+       "en": "Brazil of Hope (PT, PCdoB, PV)"
+      },
+      "s": 88
+     },
+     {
+      "n": {
+       "de": "União Progressista (União, PP)",
+       "en": "Progressive Union (União, PP)"
+      },
+      "s": 87
+     },
+     {
+      "n": "Social Democratic Party (PSD)",
+      "s": 43
+     },
+     {
+      "n": "Republicanos",
+      "s": 41
+     },
+     {
+      "n": "Brazilian Democratic Movement (MDB)",
+      "s": 36
+     },
+     {
+      "n": "Podemos",
+      "s": 27
+     }
+    ],
+    "pd": "2026-10-04"
+   },
+   "w": {
+    "n": {
+     "de": "Präsidentschafts- und Parlamentswahl",
+     "en": "Presidential and parliamentary election"
+    },
+    "d": "2030-10-06"
+   }
+  },
+  "CHN": {
+   "p": {
+    "k": [
+     {
+      "n": "National People's Congress",
+      "s": 2977
+     }
+    ]
+   }
+  },
+  "DEU": {
+   "g": "Federal Constitutional Court"
+  },
+  "IND": {
+   "p": {
+    "n": "Parliament",
+    "k": [
+     {
+      "n": "House of the People",
+      "s": 543,
+      "t": "u"
+     },
+     {
+      "n": "Council of States",
+      "s": 245,
+      "t": "o"
+     }
+    ],
+    "pk": "House of the People",
+    "m": [
+     {
+      "n": "Bharatiya Janata Party (BJP)",
+      "s": 240
+     },
+     {
+      "n": "Indian National Congress (INC)",
+      "s": 99
+     },
+     {
+      "n": "Samajwadi Party (SP)",
+      "s": 37
+     },
+     {
+      "n": "All India Trinamool Congress (AITC)",
+      "s": 29
+     }
+    ],
+    "pd": "2024-06-04"
+   },
+   "b": [
+    {
+     "k": "zb",
+     "n": "Reserve Bank of India",
+     "u": "https://www.rbi.org.in/home.aspx"
+    },
+    {
+     "c": "SEBI",
+     "k": "wa",
+     "n": "Securities and Exchange Board of India",
+     "u": "https://www.sebi.gov.in/"
+    },
+    {
+     "c": "NSE",
+     "k": "bo",
+     "n": "National Stock Exchange of India",
+     "u": "https://www.nseindia.com/"
+    },
+    {
+     "c": "BSE",
+     "k": "bo",
+     "n": "BSE Ltd",
+     "u": "https://www.bseindia.com/"
+    },
+    {
+     "k": "bo",
+     "n": "Calcutta Stock Exchange",
+     "u": "https://www.cse-india.com/"
+    },
+    {
+     "k": "sa",
+     "n": "Ministry of Statistics and Programme Implementation",
+     "u": "https://www.mospi.gov.in"
+    }
+   ]
+  },
+  "JPN": {
+   "p": {
+    "n": "National Diet",
+    "k": [
+     {
+      "n": "House of Representatives",
+      "s": 465,
+      "t": "u"
+     },
+     {
+      "n": "House of Councillors",
+      "s": 248,
+      "t": "o"
+     }
+    ],
+    "pk": "House of Representatives",
+    "m": [
+     {
+      "n": "Liberal Democratic Party (LDP)",
+      "s": 316
+     },
+     {
+      "n": {
+       "de": "Zentrumsreform-Allianz (aufgelöst)",
+       "en": "Centrist Reform Alliance (dissolved)"
+      },
+      "s": 49
+     },
+     {
+      "n": "Nippon Ishin (Japan Innovation Party)",
+      "s": 36
+     },
+     {
+      "n": "Democratic Party for the People",
+      "s": 28
+     },
+     {
+      "n": "Sanseito",
+      "s": 15
+     },
+     {
+      "n": "Team Mirai",
+      "s": 11
+     }
+    ],
+    "pd": "2026-02-08"
+   },
+   "w": {
+    "n": {
+     "de": "Oberhauswahl",
+     "en": "House of Councillors election"
+    },
+    "d": "2028-07"
+   }
+  },
+  "LBY": {
+   "o": {
+    "n": "Mohammed al-Manfi",
+    "a": {
+     "de": "Präsident des Präsidialrats",
+     "en": "President, Presidential Council"
+    },
+    "s": "2021-03-15"
+   },
+   "b": [
+    {
+     "k": "zb",
+     "n": "Central Bank of Libya",
+     "u": "https://cbl.gov.ly/"
+    },
+    {
+     "k": "bo",
+     "n": "Libyan Stock Market",
+     "u": "https://www.lsm.gov.ly/"
+    },
+    {
+     "k": "sa",
+     "n": "Bureau of Statistics and Census Libya",
+     "u": "https://www.bsc.ly/"
+    }
+   ],
+   "w": null
+  },
+  "MMR": {
+   "f": {
+    "de": "Präsidialrepublik unter Militärführung",
+    "en": "Presidential republic under military leadership"
+   },
+   "o": {
+    "n": "Min Aung Hlaing",
+    "a": {
+     "de": "Präsident",
+     "en": "President"
+    },
+    "s": "2026-04-10"
+   },
+   "r": {
+    "n": "Min Aung Hlaing",
+    "a": {
+     "de": "Präsident",
+     "en": "President"
+    },
+    "s": "2026-04-10"
+   },
+   "p": {
+    "n": {
+     "de": "Unionsparlament (Pyidaungsu Hluttaw)",
+     "en": "Union Parliament (Pyidaungsu Hluttaw)"
+    },
+    "k": [
+     {
+      "n": {
+       "de": "Repräsentantenhaus (Pyithu Hluttaw)",
+       "en": "House of Representatives (Pyithu Hluttaw)"
+      },
+      "s": 440,
+      "t": "u"
+     },
+     {
+      "n": {
+       "de": "Nationalitätenhaus (Amyotha Hluttaw)",
+       "en": "House of Nationalities (Amyotha Hluttaw)"
+      },
+      "s": 224,
+      "t": "o"
+     }
+    ],
+    "pk": {
+     "de": "Repräsentantenhaus (Pyithu Hluttaw)",
+     "en": "House of Representatives (Pyithu Hluttaw)"
+    },
+    "m": [
+     {
+      "n": {
+       "de": "Partei für Union, Solidarität und Entwicklung (USDP)",
+       "en": "Union Solidarity and Development Party (USDP)"
+      },
+      "s": 231,
+      "r": 1
+     },
+     {
+      "n": {
+       "de": "Armee (ernannte Sitze)",
+       "en": "Military (appointed seats)"
+      },
+      "s": 110
+     }
+    ],
+    "pd": "2025-12-28"
+   }
+  },
+  "NGA": {
+   "w": {
+    "n": {
+     "de": "Präsidentschafts- und Parlamentswahl",
+     "en": "Presidential and National Assembly election"
+    },
+    "d": "2027-01-16"
+   },
+   "b": [
+    {
+     "k": "zb",
+     "n": "Central Bank of Nigeria",
+     "u": "https://www.cbn.gov.ng/"
+    },
+    {
+     "c": "SEC",
+     "k": "wa",
+     "n": "Securities and Exchange Commission",
+     "u": "https://www.sec.gov.ng"
+    },
+    {
+     "c": "NGX",
+     "k": "bo",
+     "n": "Nigerian Exchange Limited",
+     "u": "https://ngxgroup.com/"
+    },
+    {
+     "k": "sa",
+     "n": "National Bureau of Statistics",
+     "u": "https://www.nigerianstat.gov.ng"
+    }
+   ]
+  },
+  "SDN": {
+   "f": {
+    "de": "Übergangsregierung unter Militärführung",
+    "en": "Transitional government under military leadership"
+   },
+   "o": {
+    "n": "Abdel Fattah al-Burhan",
+    "a": {
+     "de": "Vorsitzender des Souveränitätsrats",
+     "en": "Chairman of the Sovereignty Council"
+    },
+    "s": "2019-08-21"
+   },
+   "r": {
+    "n": "Kamil Idris",
+    "a": {
+     "de": "Premierminister",
+     "en": "Prime Minister"
+    },
+    "s": "2025-05-31"
+   }
+  },
+  "TUR": {
+   "p": {
+    "k": [
+     {
+      "n": "Grand National Assembly of Türkiye",
+      "s": 600
+     }
+    ],
+    "pk": "Grand National Assembly of Türkiye",
+    "m": [
+     {
+      "n": "Justice and Development Party (Ak Party)",
+      "s": 268
+     },
+     {
+      "n": "Republican People's Party (CHP)",
+      "s": 169
+     },
+     {
+      "n": "Green and the Left Party of the Future (YSGP)",
+      "s": 61
+     },
+     {
+      "n": "Nationalist Action Party (MHP)",
+      "s": 50
+     },
+     {
+      "n": "Good Party (İyi Party)",
+      "s": 43
+     },
+     {
+      "n": "New Welfare Party (YRP)",
+      "s": 5
+     },
+     {
+      "n": "Workers' Party of Turkey (TİP)",
+      "s": 4
+     }
+    ],
+    "pd": "2023-05-14"
+   }
+  },
+  "USA": {
+   "p": {
+    "n": "Congress",
+    "k": [
+     {
+      "n": "House of Representatives",
+      "s": 435,
+      "t": "u"
+     },
+     {
+      "n": "Senate",
+      "s": 100,
+      "t": "o"
+     }
+    ],
+    "pk": "House of Representatives",
+    "m": [
+     {
+      "n": "Democratic Party",
+      "s": 260
+     },
+     {
+      "n": "Republican Party",
+      "s": 175
+     }
+    ],
+    "pd": "2026-11-03"
+   }
+  },
+  "YEM": {
+   "o": {
+    "n": "Dr. Rashad Muhammad al-Alimi",
+    "a": {
+     "de": "Vorsitzender des Präsidialrats",
+     "en": "Chairman of the Presidential Leadership Council"
+    },
+    "s": "2022-04-19"
+   },
+   "r": {
+    "n": "Shaya Mohsin al-Zindani",
+    "a": {
+     "de": "Premierminister",
+     "en": "Prime Minister"
+    },
+    "s": "2026-01-15"
+   }
+  }
+ },
+ "parteien.json": {
+  "ARG": {
+   "r": [
+    {
+     "n": "La Libertad Avanza",
+     "m": [
+      "La Libertad Avanza (LLA)"
+     ]
+    },
+    {
+     "n": "PRO"
+    }
+   ],
+   "p": null
+  },
+  "BRA": {
+   "r": [
+    {
+     "n": "Brazil of Hope (PT, PCdoB, PV)",
+     "m": [
+      "Brasil da Esperança (PT, PCdoB, PV)"
+     ]
+    },
+    {
+     "n": "MDB",
+     "m": [
+      "Brazilian Democratic Movement (MDB)"
+     ]
+    },
+    {
+     "n": "PSB"
+    },
+    {
+     "n": "PDT"
+    },
+    {
+     "n": "PSD",
+     "m": [
+      "Social Democratic Party (PSD)"
+     ]
+    },
+    {
+     "n": "PSOL–REDE"
+    },
+    {
+     "n": "Avante"
+    },
+    {
+     "n": "SDD"
+    }
+   ],
+   "p": [
+    {
+     "y": 2020,
+     "q": "cla",
+     "lr": 2.69,
+     "ec": 2.62,
+     "sv": 1.6,
+     "dr": 1.55,
+     "rd": 1.75,
+     "pt": 7.22,
+     "n": "Brasil da Esperança (PT, PCdoB, PV)"
+    },
+    {
+     "y": 2020,
+     "q": "cla",
+     "lr": 5.46,
+     "ec": 5.31,
+     "sv": 5.0,
+     "dr": 5.3,
+     "rd": 4.58,
+     "pt": 5.0,
+     "n": "Brazilian Democratic Movement (MDB)"
+    },
+    {
+     "y": 2020,
+     "q": "cla",
+     "lr": 7.08,
+     "ec": 6.42,
+     "sv": 6.88,
+     "dr": 6.5,
+     "rd": 6.82,
+     "pt": 4.75,
+     "n": "Social Democratic Party (PSD)"
+    }
+   ]
+  },
+  "JPN": {
+   "p": [
+    {
+     "y": 2010,
+     "q": "pg",
+     "lr": 8.03,
+     "ec": 4.81,
+     "n": "Liberal Democratic Party (LDP)"
+    },
+    {
+     "y": 2010,
+     "q": "pg",
+     "lr": 7.4,
+     "ec": 6.4,
+     "n": "Democratic Party for the People"
+    }
+   ]
+  },
+  "MMR": {
+   "r": [
+    {
+     "n": "Union Solidarity and Development Party (USDP)",
+     "m": [
+      "Partei für Union, Solidarität und Entwicklung (USDP)"
+     ]
+    }
+   ]
+  }
+ }
+}

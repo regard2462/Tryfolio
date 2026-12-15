@@ -1,0 +1,15 @@
+{
+  "format": "anleihen",
+  "beschreibung": "Unternehmensanleihen als CSV: ISIN, Kupon in Prozent, Faelligkeit, Kurs in Prozent vom Nennwert, Rating.",
+  "felder": [
+    {"id": "isin", "aliasse": ["ISIN"], "pflicht": true},
+    {"id": "name", "aliasse": ["Name", "Emittent", "Issuer", "Bezeichnung", "Description", "Anleihe", "Bond"], "pflicht": false},
+    {"id": "kupon", "aliasse": ["Coupon", "Kupon", "Coupon Rate", "Kuponsatz", "Zins", "Nominalzins", "Coupon %"], "pflicht": true},
+    {"id": "faelligkeit", "aliasse": ["Maturity", "Maturity Date", "Faelligkeit", "Faelligkeitsdatum", "Laufzeitende", "Faellig", "Due"], "pflicht": true},
+    {"id": "kurs", "aliasse": ["Price", "Kurs", "Clean Price", "Preis", "Last Price", "Ask Price", "Mid Price"], "pflicht": true},
+    {"id": "rating", "aliasse": ["Rating", "Credit Rating", "S&P Rating", "Moodys Rating", "Fitch Rating", "Bonitaet"], "pflicht": false},
+    {"id": "waehrung", "aliasse": ["Currency", "Waehrung", "Ccy"], "pflicht": false},
+    {"id": "frequenz", "aliasse": ["Frequency", "Coupon Frequency", "Zahlungen", "Kuponzahlungen", "Zahlungen pro Jahr", "Pay Frequency"], "pflicht": false}
+  ],
+  "voreinstellungen": []
+}

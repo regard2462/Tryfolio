@@ -1,0 +1,18 @@
+{
+  "format": "intraday",
+  "beschreibung": "Intraday-Kerzen oder Ticks als CSV (TradingView, FirstRate). Ohne Kopfzeile gilt FirstRate: Zeit, Eroeffnung, Hoch, Tief, Schluss, Umsatz (Kerzen) oder Zeit, Preis, Menge (Ticks).",
+  "felder": [
+    {"id": "zeit", "aliasse": ["time", "datetime", "timestamp", "date time", "date-time", "zeit", "dt", "utc"], "pflicht": false},
+    {"id": "tag", "aliasse": ["date", "datum", "day", "tradedate"], "pflicht": false},
+    {"id": "open", "aliasse": ["open", "eroeffnung", "o"], "pflicht": false},
+    {"id": "high", "aliasse": ["high", "hoch", "h"], "pflicht": false},
+    {"id": "low", "aliasse": ["low", "tief", "l"], "pflicht": false},
+    {"id": "close", "aliasse": ["close", "schluss", "c", "closelast"], "pflicht": false},
+    {"id": "preis", "aliasse": ["price", "last", "trade_price", "kurs", "px"], "pflicht": false},
+    {"id": "volumen", "aliasse": ["volume", "vol", "umsatz", "size", "qty", "quantity", "menge", "volume usd"], "pflicht": false}
+  ],
+  "voreinstellungen": [
+    {"id": "tradingview", "name": "TradingView", "erkennung": ["time", "open", "high", "low", "close"], "zuordnung": {}},
+    {"id": "firstrate", "name": "FirstRate", "erkennung": ["timestamp", "open", "high", "low", "close", "volume"], "zuordnung": {}}
+  ]
+}

@@ -1,0 +1,85 @@
+# Bildschirmfotos der Android-App fuer die Kurzanleitung (seit 4.9). Startet die App im Emulator mit einem
+# Beispieldepot, fotografiert die wichtigsten Seiten auf Deutsch und Englisch und legt die Fotos verkleinert (WebP)
+# in den Branch „anleitungsbilder“ und als Artefakt ab. Von dort kommen sie nach Pruefung in
+# app/src/main/assets/anleitung. Laeuft nur von Hand.
+name: Anleitungsbilder
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fotos:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Platz schaffen
+        run: |
+          # Der Emulator legt eine Datenpartition von mehreren GB an; das Abbild hat dafuer zu wenig frei
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/local/lib/node_modules /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+
+      - name: App und Fotolauf bauen
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+
+      - name: KVM und Bibliotheken fuer den Emulator
+        run: |
+          # Der Emulator braucht libpulse, die dem Abbild fehlt
+          sudo apt-get update -q
+          sudo apt-get install -y -q libpulse0 libgl1 libnss3 libxcomposite1 libxcursor1 libxi6 libxtst6 libasound2t64
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Fotos im Emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disk-size: 4096M
+          disable-animations: false
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -camera-back none -gpu swiftshader_indirect
+          script: bash .github/anleitung/aufnehmen.sh
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Verkleinern
+        run: |
+          pip install --quiet pillow
+          python3 .github/anleitung/verkleinern.py roh anleitung
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: anleitungsbilder
+          path: |
+            anleitung
+            roh/protokoll-*.txt
+          if-no-files-found: warn
+
+      - name: Branch anleitungsbilder
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp roh/protokoll-*.txt anleitung/ 2>/dev/null || true
+          cd anleitung
+          git init -q -b anleitungsbilder
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Anleitungsbilder vom Stand ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" anleitungsbilder

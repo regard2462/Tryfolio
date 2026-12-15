@@ -1,0 +1,4 @@
+﻿ISIN,Issuer,Coupon,Maturity Date,Price,Rating,Currency,Frequency
+XS1234567805,Example Industrial 3.25% 2031,3.25,2031-06-15,98.40,BBB+,EUR,1
+XS2234567811,Sample Utility 5.125% 2034,5.125,2034-09-30,104.25,BBB-,USD,2
+XS3234567827,Test Telecom 4% 2030,4.0,2030-04-15,99.10,BB+,USD,

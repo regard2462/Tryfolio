@@ -1,0 +1,281 @@
+package app.tryfolio.engine
+
+import app.tryfolio.engine.FinderVorlagen.Feld
+import app.tryfolio.i18n.De
+import app.tryfolio.i18n.En
+import app.tryfolio.i18n.FinderScoreTexte
+import app.tryfolio.i18n.Scores090Texte
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+// Paket 3 von 0.90: Gross Profitability, Altman EM, Montier C, Mohanram G, QMJ-light und die Finder-Vorlagen. Jede Rechnung mit
+// einem von Hand nachgerechneten Beispiel.
+class Fassung090Scores3Test {
+
+    @Test
+    fun grossProfitabilityIstBruttogewinnJeBilanzsumme() {
+        // 40 / 200 = 0,2
+        assertEquals(0.2, Scores090.grossProfitability(Qualitaet.Jahr("2025-12-31", bruttogewinn = 40.0, bilanzsumme = 200.0))!!, 1e-12)
+        assertNull(Scores090.grossProfitability(Qualitaet.Jahr("2025-12-31", bilanzsumme = 200.0)))
+        assertNull(Scores090.grossProfitability(Qualitaet.Jahr("2025-12-31", bruttogewinn = 40.0, bilanzsumme = 0.0)))
+        // In der Rentabilitaetsnote der Faktornoten als Prozent
+        val aus = Faktornoten.ausJahren(listOf(Qualitaet.Jahr("2025-12-31", bruttogewinn = 40.0, bilanzsumme = 200.0, umsatz = 150.0)))
+        assertEquals(20.0, aus.getValue(Faktornoten.Kz.GROSS_PROFIT), 1e-9)
+        assertTrue(Faktornoten.Kz.GROSS_PROFIT in Faktornoten.Baustein.RENTABILITAET.normal)
+    }
+
+    @Test
+    fun altmanEmIstZStrichStrichPlusDreiKommaZweiFuenf() {
+        // WC 20, RE 30, EBIT 10, Bilanzsumme 100, Verbindlichkeiten 60:
+        // 6,56*0,2 + 3,26*0,3 + 6,72*0,1 + 1,05*(40/60) = 1,312 + 0,978 + 0,672 + 0,7 = 3,662; mit Konstante 6,912
+        val j = Qualitaet.Jahr("2025-12-31", bilanzsumme = 100.0, verbindlichkeiten = 60.0, betriebskapital = 20.0, gewinnruecklagen = 30.0, ebit = 10.0, umsatz = 80.0)
+        val em = Scores090.altmanEm(j)!!
+        assertEquals(6.912, em.z, 1e-9)
+        assertEquals(Qualitaet.Zone.SICHER, em.zone)
+        assertEquals(5.85, Scores090.EM_SICHER, 1e-12)
+        assertEquals(4.35, Scores090.EM_GEFAEHRDET, 1e-12)
+        assertEquals(Qualitaet.Zone.SICHER, Scores090.zoneEm(5.86))
+        assertEquals(Qualitaet.Zone.GRAU, Scores090.zoneEm(5.85))
+        assertEquals(Qualitaet.Zone.GRAU, Scores090.zoneEm(4.35))
+        assertEquals(Qualitaet.Zone.GEFAEHRDET, Scores090.zoneEm(4.34))
+        // Ohne Gewinnruecklagen kein Wert
+        assertNull(Scores090.altmanEm(j.copy(gewinnruecklagen = null)))
+    }
+
+    private fun cVorjahr() = Qualitaet.Jahr(
+        "2024-12-31", nettogewinn = 100.0, cashflow = 110.0, bilanzsumme = 1000.0, forderungen = 100.0, umsatz = 1000.0, bruttogewinn = 400.0,
+        vorraete = 120.0, sonstigesUmlauf = 50.0, abschreibungen = 40.0, sachanlagenBrutto = 400.0,
+    )
+
+    private fun cJahr() = Qualitaet.Jahr(
+        "2025-12-31", nettogewinn = 120.0, cashflow = 110.0, bilanzsumme = 1200.0, forderungen = 140.0, umsatz = 1100.0, bruttogewinn = 440.0,
+        vorraete = 150.0, sonstigesUmlauf = 66.0, abschreibungen = 36.0, sachanlagenBrutto = 400.0,
+    )
+
+    @Test
+    fun montierCZaehltSechsSignale() {
+        // 1: (NI-CFO)/TA von -0,01 auf 0,00833 steigt. 2: DSO 36,5 auf 46,45 steigt. 3: DSI 120/600*365 = 73 auf 150/660*365 = 82,95 steigt.
+        // 4: sonstiges Umlaufvermoegen je Umsatz 0,05 auf 0,06. 5: Abschreibungen je Brutto-Sachanlagen 0,1 auf 0,09 sinken. 6: Bilanzsumme +20 %.
+        val r = Scores090.MontierC.berechne(listOf(cVorjahr(), cJahr()))!!
+        assertEquals(6, r.punkte)
+        assertEquals(6, r.geprueft)
+        assertTrue(r.auffaellig)
+        // Forderungen 95 statt 140: DSO 95/1100*365 = 31,5 sinkt, das Signal entfaellt
+        val fuenf = Scores090.MontierC.berechne(listOf(cVorjahr(), cJahr().copy(forderungen = 95.0)))!!
+        assertEquals(5, fuenf.punkte)
+        assertEquals(false, fuenf.signale[Scores090.MontierC.Signal.FORDERUNGSTAGE])
+        // Bilanzsumme +10 % (genau an der Grenze) zaehlt nicht
+        val grenze = Scores090.MontierC.berechne(listOf(cVorjahr(), cJahr().copy(bilanzsumme = 1100.0)))!!
+        assertEquals(false, grenze.signale[Scores090.MontierC.Signal.VERMOEGENSWACHSTUM])
+        // Ohne Vorraete (Dienstleister): fuenf pruefbare Signale genuegen, die Vorratstage fehlen
+        val ohneVorrat = Scores090.MontierC.berechne(listOf(cVorjahr().copy(vorraete = null), cJahr().copy(vorraete = null)))!!
+        assertEquals(5, ohneVorrat.geprueft)
+        assertNull(ohneVorrat.signale[Scores090.MontierC.Signal.VORRATSTAGE])
+        assertEquals(5, ohneVorrat.punkte)
+        // Fehlen zwei Signale, steht kein Wert da; mit einem Jahr auch nicht
+        assertNull(Scores090.MontierC.berechne(listOf(cVorjahr().copy(vorraete = null, sonstigesUmlauf = null), cJahr().copy(vorraete = null, sonstigesUmlauf = null))))
+        assertNull(Scores090.MontierC.berechne(listOf(cJahr())))
+    }
+
+    private fun reihe(): List<Qualitaet.Jahr> {
+        // Gewinn 100, 200, 100, 200 bei Bilanzsumme 1000: ROA 0,1 / 0,2 / 0,1 / 0,2; Umsatz waechst jedes Jahr um 10 %
+        val umsatz = listOf(1000.0, 1100.0, 1210.0, 1331.0)
+        val gewinn = listOf(100.0, 200.0, 100.0, 200.0)
+        return (0..3).map { i ->
+            Qualitaet.Jahr(
+                "${2022 + i}-12-31", nettogewinn = gewinn[i], bilanzsumme = 1000.0, umsatz = umsatz[i], cashflow = 150.0,
+                bruttogewinn = 200.0 + i * 20.0, forschung = 30.0, capex = -40.0, verbindlichkeiten = 400.0, dividenden = 20.0, rueckkauf = 10.0,
+            )
+        }
+    }
+
+    @Test
+    fun rohwerteFuerGUndQmj() {
+        val r = Scores090.roh(reihe())!!
+        assertEquals(0.2, r.roa!!, 1e-12)
+        assertEquals(0.15, r.cashflowRoa!!, 1e-12)
+        assertEquals(false, r.cashflowUeberGewinn)
+        // Standardabweichung (n-1) von 0,1 / 0,2 / 0,1 / 0,2: Varianz 4 * 0,0025 / 3 = 0,003333, Wurzel 0,057735
+        assertEquals(0.0577350269, r.roaStreuung!!, 1e-9)
+        // Immer +10 %: keine Streuung
+        assertEquals(0.0, r.umsatzStreuung!!, 1e-9)
+        assertEquals(0.03, r.forschung!!, 1e-12)
+        assertEquals(0.04, r.capex!!, 1e-12)
+        assertNull(r.werbung)
+        // Gross Profitability 0,2 im ersten, 0,26 im letzten Jahr
+        assertEquals(0.26, r.grossProfit!!, 1e-12)
+        assertEquals(0.06, r.grossProfitWandel!!, 1e-12)
+        assertEquals(0.4, r.schuldenQuote!!, 1e-12)
+        assertEquals(0.03, r.ausschuettung!!, 1e-12)
+        // Mit drei Jahren keine Streuung (Mohanram braucht mehrere Jahre, hier mindestens vier)
+        assertNull(Scores090.roh(reihe().takeLast(3))!!.roaStreuung)
+    }
+
+    @Test
+    fun mohanramGZaehltSignaleGegenDenBranchenmedian() {
+        val r = Scores090.Roh(
+            roa = 0.10, cashflowRoa = 0.12, cashflowUeberGewinn = true, roaStreuung = 0.01, umsatzStreuung = 0.05,
+            forschung = 0.05, capex = 0.04, werbung = null,
+        )
+        val medien = mapOf(
+            Scores090.MohanramG.Feld.ROA to 0.05, Scores090.MohanramG.Feld.CASHFLOW_ROA to 0.06, Scores090.MohanramG.Feld.ROA_STREUUNG to 0.02,
+            Scores090.MohanramG.Feld.UMSATZ_STREUUNG to 0.08, Scores090.MohanramG.Feld.FORSCHUNG to 0.03, Scores090.MohanramG.Feld.CAPEX to 0.05,
+        )
+        // G1 ja, G2 ja, G3 ja, G4 ja (0,01 < 0,02), G5 ja (0,05 < 0,08), G6 ja, G7 nein (0,04 < 0,05), G8 nicht pruefbar: 6 von 7
+        val g = Scores090.MohanramG.bewerten(r) { medien[it] }!!
+        assertEquals(6, g.punkte)
+        assertEquals(7, g.geprueft)
+        assertEquals(6 * 8.0 / 7.0, g.hochgerechnet, 1e-12)
+        // Fehlen Forschung und Werbung und Capex: nur fuenf pruefbar, kein Wert
+        assertNull(Scores090.MohanramG.bewerten(r.copy(forschung = null, capex = null)) { medien[it] })
+    }
+
+    @Test
+    fun mohanramGNurFuerHohesKbv() {
+        // 40 Werte von 1 bis 40: oberstes Quintil sind die 8 hoechsten, der achthoechste ist 33
+        assertEquals(33.0, Scores090.MohanramG.kbvGrenze((1..40).map { it.toDouble() }), 1e-12)
+        // Unter 30 Werten gilt die feste Naeherung
+        assertEquals(Scores090.MohanramG.KBV_FEST, Scores090.MohanramG.kbvGrenze((1..20).map { it.toDouble() }), 1e-12)
+    }
+
+    private fun markt(kbv: Double): List<Aktienfinder.Daten> = (1..12).map { i ->
+        val roh = Scores090.Roh(
+            roa = i * 0.01, cashflowRoa = i * 0.01, cashflowUeberGewinn = true, roaStreuung = (13 - i) * 0.001, umsatzStreuung = (13 - i) * 0.01,
+            forschung = i * 0.01, capex = i * 0.01, grossProfit = i * 0.02, grossProfitWandel = i * 0.001, schuldenQuote = (13 - i) * 0.05,
+            ausschuettung = i * 0.001,
+        )
+        Aktienfinder.Daten("S$i", "S$i", "DE", branche = "SOFTWARE", kbv = kbv, scores = FinderScores.Scores(roh090 = roh))
+    }
+
+    @Test
+    fun listenScoresRechnenGUndQmjJeBranche() {
+        val l = Scores090.listenScores(markt(5.0))
+        val best = l.first { it.symbol == "S12" }.scores
+        // Mediane: ROA 0,065, Streuung 0,0065 ...: S12 liegt bei allen sieben pruefbaren Signalen vorn, Werbung fehlt
+        assertEquals(7, best.gScore!!.punkte)
+        assertEquals(7, best.gScore!!.geprueft)
+        assertTrue(best.gAnwendbar)
+        // QMJ: bester Wert in allen sieben Bausteinen, Perzentil (11 + 0,5) / 12 = 95,83
+        assertEquals(11.5 / 12.0 * 100.0, best.qmj!!, 1e-9)
+        val schlecht = l.first { it.symbol == "S1" }.scores
+        assertEquals(0.5 / 12.0 * 100.0, schlecht.qmj!!, 1e-9)
+        // Nur G3 (Cashflow ueber Gewinn) trifft bei allen zu
+        assertEquals(1, schlecht.gScore!!.punkte)
+        // Niedriges KBV: G-Score nicht anwendbar, QMJ bleibt
+        val flach = Scores090.listenScores(markt(1.5)).first { it.symbol == "S12" }.scores
+        assertNull(flach.gScore)
+        assertFalse(flach.gAnwendbar)
+        assertNotNull(flach.qmj)
+    }
+
+    @Test
+    fun finderSortwerteDerNeuenScores() {
+        val c = Scores090.MontierC.Ergebnis("2025-12-31", "2024-12-31", mapOf(
+            Scores090.MontierC.Signal.ERTRAG_CASHFLOW to true, Scores090.MontierC.Signal.FORDERUNGSTAGE to true, Scores090.MontierC.Signal.VORRATSTAGE to false,
+            Scores090.MontierC.Signal.SONSTIGES_UMLAUF to false, Scores090.MontierC.Signal.ABSCHREIBUNG to false, Scores090.MontierC.Signal.VERMOEGENSWACHSTUM to null,
+        ))
+        val d = Aktienfinder.Daten(
+            "X", "X", "DE", branche = "SOFTWARE", werte = mapOf(Feld.GP_BILANZ to 21.0),
+            scores = FinderScores.Scores(cScore = c, gScore = Scores090.MohanramG.Ergebnis(6, 8), gAnwendbar = true, qmj = 77.0),
+        )
+        // 2 Punkte bei 5 pruefbaren, auf sechs hochgerechnet 2,4; niedriger ist besser, deshalb negativ
+        assertEquals(-2.4, FinderScores.sortWert(d, FinderScores.Art.C_SCORE)!!, 1e-12)
+        assertEquals(6.0, FinderScores.sortWert(d, FinderScores.Art.G_SCORE)!!, 1e-12)
+        assertEquals(77.0, FinderScores.sortWert(d, FinderScores.Art.QMJ)!!, 1e-12)
+        assertEquals(21.0, FinderScores.sortWert(d, FinderScores.Art.GROSS_PROFIT)!!, 1e-12)
+        assertNull(FinderScores.sortWert(d.copy(scores = d.scores.copy(gAnwendbar = false)), FinderScores.Art.G_SCORE))
+        // Bei Banken (ohne Bilanzscores) kein Wert
+        assertNull(FinderScores.sortWert(d.copy(branche = "BANKEN"), FinderScores.Art.QMJ))
+        // Die neuen Scores aendern die Warnzeichen nicht
+        assertTrue(FinderScores.warnungen(d).isEmpty())
+        FinderScores.Art.entries.forEach { assertTrue(it.name, FinderScoreTexte.text(true, "sort." + it.name).isNotBlank()); assertTrue(it.name, FinderScoreTexte.text(false, "sort." + it.name).isNotBlank()) }
+    }
+
+    @Test
+    fun feldwerteAusDenJahresabschluessen() {
+        val jetzt = java.time.LocalDate.parse("2026-12-15").toEpochDay() * 86_400_000L
+        val jahre = (0..3).map { i ->
+            Qualitaet.Jahr(
+                "${2023 + i}-06-30", bilanzsumme = 2000.0, bruttogewinn = 400.0, umsatz = 1000.0 * Math.pow(1.1, i.toDouble()),
+                ebit = 100.0, abschreibungen = 50.0, gesamtschulden = 300.0, kasse = 100.0, dividenden = 30.0 + 10.0 * i, rueckkauf = if (i == 3) 30.0 else null,
+            )
+        }
+        val w = Scores090.bilanzWerte(jahre, 1000.0, true, jetzt)
+        // Gross Profitability 400 / 2000 = 20 %
+        assertEquals(20.0, w.getValue(Feld.GP_BILANZ), 1e-9)
+        // EV 1000 + 300 - 100 = 1200, EBITDA 100 + 50 = 150: 8
+        assertEquals(8.0, w.getValue(Feld.EV_EBITDA), 1e-9)
+        // Dividende 60 im letzten Jahr plus Rueckkauf 30: 90 / 1000 = 9 %
+        assertEquals(9.0, w.getValue(Feld.SHAREHOLDER_YIELD), 1e-9)
+        // Mittel 30, 40, 50, 60 = 45: 4,5 %
+        assertEquals(4.5, w.getValue(Feld.BAZIN_RENDITE), 1e-9)
+        // Umsatz 1000 auf 1331 in drei Jahren: 10 % im Jahr
+        assertEquals(10.0, w.getValue(Feld.UMSATZ_WACHSTUM), 1e-6)
+        // Ohne die neuen Abruffelder kein EV/EBITDA; zu alte Abschluesse geben nichts
+        assertFalse(Feld.EV_EBITDA in Scores090.bilanzWerte(jahre, 1000.0, false, jetzt))
+        assertTrue(Scores090.bilanzWerte(jahre, 1000.0, true, jetzt + 900L * 86_400_000L).isEmpty())
+        // Fehlt die Kasse, kein EV/EBITDA (nie null als Kasse)
+        assertFalse(Feld.EV_EBITDA in Scores090.bilanzWerte(jahre.map { it.copy(kasse = null) }, 1000.0, true, jetzt))
+        // Nur zwei Dividendenjahre: kein Bazin-Wert
+        assertFalse(Feld.BAZIN_RENDITE in Scores090.bilanzWerte(jahre.mapIndexed { i, j -> if (i < 2) j else j.copy(dividenden = null) }, 1000.0, true, jetzt))
+    }
+
+    @Test
+    fun neueVorlagenMitTextenInBeidenSprachen() {
+        val ids = listOf("EBIT_EV", "VALUE_COMPOSITE", "LAKONISHOK", "BAZIN")
+        assertEquals(ids, FinderVorlagen.VORLAGEN.filter { it.nummer in 46..49 }.map { it.id })
+        for (id in ids) for (s in listOf(De, En)) {
+            val v = FinderVorlagen.vorlage(id)!!
+            assertTrue(id, s.afVorlage(id) != id)
+            assertTrue(id, s.afVorlageIdee(id).isNotBlank())
+            assertNotNull(id, s.afVorlageFehlt(id))
+            v.grenzen.forEach { assertTrue(it.feld.name, s.afFeld(it.feld.name).isNotBlank()) }
+            listOfNotNull(s.afVorlage(id), s.afVorlageIdee(id), s.afVorlageFehlt(id)).forEach { t ->
+                assertFalse(t, t.contains('–') || t.contains('—') || t.contains('…'))
+            }
+            assertTrue(v.ohneBranchen.containsAll(setOf("BANKEN", "VERSICHERUNG")))
+        }
+        for (f in listOf(Feld.GP_BILANZ, Feld.EV_EBITDA, Feld.SHAREHOLDER_YIELD, Feld.BAZIN_RENDITE, Feld.UMSATZ_WACHSTUM)) {
+            assertTrue(f.name, De.afFeld(f.name) != f.name)
+            assertTrue(f.name, En.afFeld(f.name) != f.name)
+            assertEquals(FinderVorlagen.Stufe.BILANZ, f.stufe)
+        }
+        // Value Composite: sechs Felder in der Rangsumme, fuenf davon je kleiner desto besser, die Aktionaersrendite je groesser desto besser
+        val vc = FinderVorlagen.vorlage("VALUE_COMPOSITE")!!
+        assertEquals(6, vc.rang.size)
+        assertEquals(listOf(false, false, false, false, false, true), vc.rang.map { it.oben })
+        // EBIT/EV: das Zehntel mit der hoechsten Gewinnrendite, sortiert nach ihr
+        val e = FinderVorlagen.vorlage("EBIT_EV")!!
+        assertEquals(Feld.GEWINNRENDITE, e.sortierung)
+        assertEquals(0.1, e.grenzen.single().anteil!!, 1e-12)
+        assertTrue(e.grenzen.single().oben)
+        // Bazin: 6 %
+        assertEquals(6.0, FinderVorlagen.vorlage("BAZIN")!!.grenzen.first { it.feld == Feld.BAZIN_RENDITE }.min!!, 1e-12)
+    }
+
+    @Test
+    fun valueCompositeOrdnetNachRangsumme() {
+        // Drei Werte; A ist bei allen Kennzahlen am guenstigsten (kleinste Summe), C am teuersten, die Aktionaersrendite zaehlt umgekehrt
+        val kgv = mapOf("A" to 8.0, "B" to 12.0, "C" to 20.0)
+        val kbv = mapOf("A" to 1.0, "B" to 2.0, "C" to 4.0)
+        val rendite = mapOf("A" to 6.0, "B" to 3.0, "C" to 0.5)
+        val summe = FinderRaster.rangsumme(listOf(kgv to false, kbv to false, rendite to true))
+        assertEquals(3.0, summe.getValue("A"), 1e-12)
+        assertEquals(6.0, summe.getValue("B"), 1e-12)
+        assertEquals(9.0, summe.getValue("C"), 1e-12)
+    }
+
+    @Test
+    fun textschluesselInBeidenSprachenGleich() {
+        assertEquals(Scores090Texte.schluessel(true), Scores090Texte.schluessel(false))
+        for (de in listOf(true, false)) for (k in Scores090Texte.schluessel(de)) {
+            val t = Scores090Texte.text(de, k)
+            assertTrue(k, t.isNotBlank())
+            assertFalse(k, t.contains('—') || t.contains('…'))
+        }
+    }
+}

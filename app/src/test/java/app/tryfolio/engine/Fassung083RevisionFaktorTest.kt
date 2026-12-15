@@ -1,0 +1,234 @@
+package app.tryfolio.engine
+
+import app.tryfolio.data.Candle
+import app.tryfolio.engine.Kursfaktoren.Faktor
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Random
+
+// [0.83] Schaetzungsrevisionen (Revisionen) und Kursfaktoren. Die Reihen von Apple, S&P 500, Zinsen, Dollar und Oel
+// stammen von Yahoo (Tagesschlusskurse bis 11/2026), die Sollwerte rechnete ein eigenes Python-Skript nach derselben Vorschrift
+// (gemeinsame Tage, einfache Renditen von Tag zu Tag, letzte 730 Tage, Kovarianz durch Varianz).
+class Fassung083RevisionFaktorTest {
+
+    // ------------------------------------------------------------ Revisionen
+
+    // Auszug der Antwort von quoteSummary (AAPL, 23.11.2026): Periode 0y
+    private val apple = """[{"period":"0y","endDate":"2027-09-30","earningsEstimate":{"numberOfAnalysts":{"raw":40,"fmt":"40"}},
+        "epsTrend":{"current":{"raw":9.42944},"7daysAgo":{"raw":9.4177},"30daysAgo":{"raw":9.59083},"60daysAgo":{"raw":9.60132},"90daysAgo":{"raw":9.5528},"epsTrendCurrency":"USD"},
+        "epsRevisions":{"upLast7days":{"raw":6},"upLast30days":{"raw":7},"downLast30days":{"raw":23},"downLast7Days":{"raw":21},"downLast90days":{},"epsRevisionsCurrency":"USD"}},
+        {"period":"0q","endDate":"2026-12-31"}]"""
+
+    // Firma ohne Analysten (NATH): alle Felder leer
+    private val leer = """[{"period":"0y","endDate":"2027-04-30","earningsEstimate":{"numberOfAnalysts":{}},
+        "epsTrend":{"current":{},"7daysAgo":{},"30daysAgo":{},"60daysAgo":{},"90daysAgo":{},"epsTrendCurrency":null},
+        "epsRevisions":{"upLast7days":{},"upLast30days":{},"downLast30days":{},"downLast7Days":{},"downLast90days":{},"epsRevisionsCurrency":null}},
+        {"period":"+1y","epsTrend":{"current":{},"90daysAgo":{}},"epsRevisions":{}}]"""
+
+    private fun lesen(s: String) = Revisionen.lesen(Json.parseToJsonElement(s) as JsonArray)
+
+    @Test
+    fun appleWirdGelesenMitGrossemDInDownLast7Days() {
+        val e = lesen(apple)
+        assertEquals(1, e.size)
+        val z = Revisionen.alle(e).single()
+        assertEquals("0y", z.periode)
+        assertEquals(2027, z.jahr)
+        assertEquals("USD", z.waehrung)
+        assertEquals(40, z.analysten)
+        assertEquals(Revisionen.Richtung.FALLEND, z.richtung)
+        assertEquals((9.42944 - 9.5528) / 9.5528 * 100.0, z.prozent90!!, 1e-9)
+        assertEquals(6, z.hoch7); assertEquals(21, z.runter7); assertEquals(7, z.hoch30); assertEquals(23, z.runter30)
+        assertEquals(listOf(90, 60, 30, 7, 0), z.verlauf.map { it.first })
+    }
+
+    @Test
+    fun leereFelderErgebenNichts() {
+        assertTrue(Revisionen.alle(lesen(leer)).isEmpty())
+        assertTrue(Revisionen.alle(Revisionen.lesen(null)).isEmpty())
+    }
+
+    @Test
+    fun echteNullIstEineZaehlungUndKeineLuecke() {
+        val e = Revisionen.Eingabe("0y", hoch30 = 0, runter30 = 0, hoch7 = 2, runter7 = 0)
+        val z = Revisionen.auswerten(e)!!
+        assertNull(z.richtung)
+        assertEquals(0, z.hoch30)
+        // nur eine Seite einer Zaehlung zaehlt nicht
+        assertNull(Revisionen.auswerten(Revisionen.Eingabe("0y", hoch30 = 4)))
+    }
+
+    @Test
+    fun richtungMitSchwelleUndBetragAlsNenner() {
+        assertEquals(Revisionen.Richtung.STEIGEND, Revisionen.richtung(10.6, 10.0)!!.first)
+        assertEquals(Revisionen.Richtung.UNVERAENDERT, Revisionen.richtung(10.04, 10.0)!!.first)
+        assertEquals(Revisionen.Richtung.FALLEND, Revisionen.richtung(9.0, 10.0)!!.first)
+        // Verlust schrumpft von -2 auf -1: plus 50 Prozent
+        val v = Revisionen.richtung(-1.0, -2.0)!!
+        assertEquals(Revisionen.Richtung.STEIGEND, v.first)
+        assertEquals(50.0, v.second!!, 1e-9)
+        // Basis null: nur Richtung, kein Prozent
+        val n = Revisionen.richtung(0.3, 0.0)!!
+        assertEquals(Revisionen.Richtung.STEIGEND, n.first)
+        assertNull(n.second)
+        assertEquals(Revisionen.Richtung.UNVERAENDERT, Revisionen.richtung(0.0, 0.0)!!.first)
+        // fast null als Basis: Prozent ueber 999 entfaellt
+        assertNull(Revisionen.richtung(1.0, 0.0005)!!.second)
+        assertNull(Revisionen.richtung(null, 1.0))
+        assertNull(Revisionen.richtung(1.0, null))
+    }
+
+    @Test
+    fun verlaufBrauchtZweiPunkte() {
+        val z = Revisionen.auswerten(Revisionen.Eingabe("+1y", heute = 2.0, vor90 = 1.0))!!
+        assertEquals(2, z.verlauf.size)
+        val nur = Revisionen.auswerten(Revisionen.Eingabe("+1y", heute = 2.0, hoch7 = 1, runter7 = 0))!!
+        assertNull(nur.richtung)
+        assertTrue(nur.verlauf.isEmpty())
+    }
+
+    @Test
+    fun reihenfolgeLaufendesJahrZuerst() {
+        val a = Revisionen.Eingabe("+1y", heute = 3.0, vor90 = 2.0)
+        val b = Revisionen.Eingabe("0y", heute = 2.0, vor90 = 2.0)
+        assertEquals(listOf("0y", "+1y"), Revisionen.alle(listOf(a, b)).map { it.periode })
+    }
+
+    // ------------------------------------------------------------ Kursfaktoren
+
+    private val tagMs = 86_400_000L
+
+    // Tag t als Kerze mittags UTC
+    private fun kerze(tag: Long, c: Double) = Candle(tag * tagMs + 12 * 3_600_000L, c, c, c, c)
+
+    private fun reihe(tage: List<Long>, renditen: DoubleArray, start: Double = 100.0): List<Candle> {
+        var k = start
+        return tage.mapIndexed { i, t -> if (i > 0) k *= 1.0 + renditen[i - 1]; kerze(t, k) }
+    }
+
+    private fun fixture(): Pair<Map<String, List<Candle>>, Map<String, Triple<Double, Double, Int>>> {
+        val text = javaClass.getResourceAsStream("/kursfaktoren_fixture.json")!!.readBytes().decodeToString()
+        val wurzel = Json.parseToJsonElement(text).jsonObject
+        val reihen = wurzel.getValue("reihen").jsonObject.mapValues { (_, v) ->
+            v.jsonArray.map { p ->
+                val c = p.jsonArray[1].jsonPrimitive.content.toDouble()
+                Candle(p.jsonArray[0].jsonPrimitive.content.toLong() * 1000L, c, c, c, c)
+            }
+        }
+        val soll = wurzel.getValue("erwartet").jsonObject.mapValues { (_, v) ->
+            val o = v.jsonObject
+            Triple(o.getValue("beta").jsonPrimitive.content.toDouble(), o.getValue("r2").jsonPrimitive.content.toDouble(), o.getValue("n").jsonPrimitive.content.toInt())
+        }
+        return reihen to soll
+    }
+
+    @Test
+    fun appleGegenSp500StimmtMitPythonUeberein() {
+        val (r, soll) = fixture()
+        val b = Kursfaktoren.beta(r.getValue("wert"), r.getValue("index"), Faktor.INDEX)!!
+        val s = soll.getValue("index")
+        assertEquals(s.first, b.beta, 0.01)
+        assertEquals(s.second, b.r2, 0.01)
+        assertEquals(s.third, b.renditen)
+    }
+
+    @Test
+    fun alleVierFaktorenStimmenMitPythonUeberein() {
+        val (r, soll) = fixture()
+        val e = Kursfaktoren.rechnen(
+            r.getValue("wert"),
+            mapOf(Faktor.INDEX to r.getValue("index"), Faktor.ZINS to r.getValue("zins"), Faktor.DOLLAR to r.getValue("dollar"), Faktor.OEL to r.getValue("oel")),
+            "S&P 500",
+        )!!
+        for ((f, n) in listOf(Faktor.INDEX to "index", Faktor.ZINS to "zins", Faktor.DOLLAR to "dollar", Faktor.OEL to "oel")) {
+            val b = e.von(f)!!
+            assertEquals(n, soll.getValue(n).first, b.beta, 0.01)
+            assertEquals(n, soll.getValue(n).second, b.r2, 0.01)
+            assertEquals(n, soll.getValue(n).third, b.renditen)
+        }
+    }
+
+    @Test
+    fun zuKurzeReiheGibtNichts() {
+        val tage = (0L until 200L).toList()
+        val rnd = Random(1)
+        val x = DoubleArray(199) { rnd.nextGaussian() * 0.01 }
+        val w = reihe(tage, DoubleArray(199) { 0.5 * x[it] })
+        assertNull(Kursfaktoren.beta(w, reihe(tage, x), Faktor.INDEX))
+        // genau 250 Renditen reichen, 249 nicht
+        val t251 = (0L until 251L).toList()
+        val x250 = DoubleArray(250) { rnd.nextGaussian() * 0.01 }
+        assertNotNull(Kursfaktoren.beta(reihe(t251, DoubleArray(250) { x250[it] * 2 + rnd.nextGaussian() * 0.002 }), reihe(t251, x250), Faktor.INDEX))
+        val t250 = (0L until 250L).toList()
+        assertNull(Kursfaktoren.beta(reihe(t250, x250.copyOf(249)), reihe(t250, x250.copyOf(249)), Faktor.INDEX))
+    }
+
+    @Test
+    fun konstanteReiheGibtNichts() {
+        val tage = (0L until 400L).toList()
+        val rnd = Random(2)
+        val x = DoubleArray(399) { rnd.nextGaussian() * 0.01 }
+        val w = reihe(tage, x)
+        val konstant = tage.map { kerze(it, 50.0) }
+        assertNull(Kursfaktoren.beta(w, konstant, Faktor.INDEX))
+        assertNull(Kursfaktoren.beta(konstant, w, Faktor.INDEX))
+        assertNull(Kursfaktoren.beta(w, konstant, Faktor.ZINS))
+    }
+
+    @Test
+    fun negativesBetaUndBekannteSteigung() {
+        val tage = (0L until 600L).toList()
+        val rnd = Random(3)
+        val x = DoubleArray(599) { rnd.nextGaussian() * 0.01 }
+        val w = reihe(tage, DoubleArray(599) { -0.8 * x[it] })
+        val b = Kursfaktoren.beta(w, reihe(tage, x), Faktor.DOLLAR)!!
+        assertEquals(-0.8, b.beta, 1e-9)
+        assertEquals(1.0, b.r2, 1e-9)
+        assertEquals(Kursfaktoren.Kraft.DEUTLICH, Kursfaktoren.kraft(b.r2))
+    }
+
+    @Test
+    fun fehlendeTageWerdenAusgerichtetUndNurGemeinsameZaehlen() {
+        val alle = (0L until 700L).toList()
+        val rnd = Random(4)
+        val x = DoubleArray(699) { rnd.nextGaussian() * 0.01 }
+        val faktor = reihe(alle, x)
+        val wert = reihe(alle, DoubleArray(699) { 1.5 * x[it] })
+        // jeder siebte Tag fehlt beim Faktor: die Rendite des Werts laeuft ueber dieselbe Spanne, Steigung bleibt nahe 1,5
+        val luecke = faktor.filterIndexed { i, _ -> i % 7 != 3 }
+        val b = Kursfaktoren.beta(wert, luecke, Faktor.INDEX)!!
+        assertTrue(b.renditen < 600)
+        assertEquals(1.5, b.beta, 0.02)
+        // Faktor ohne gemeinsame Tage
+        assertNull(Kursfaktoren.beta(wert, faktor.map { it.copy(t = it.t + 1000 * tagMs) }.take(1), Faktor.INDEX))
+    }
+
+    @Test
+    fun zinsenRechnenMitPunktenUndWirkungInProzent() {
+        val tage = (0L until 500L).toList()
+        val rnd = Random(5)
+        val dz = DoubleArray(499) { rnd.nextGaussian() * 0.05 }
+        var z = 4.0
+        val zins = tage.mapIndexed { i, t -> if (i > 0) z += dz[i - 1]; kerze(t, z) }
+        // Aktie verliert 2 Prozent je Prozentpunkt Zinsanstieg
+        val w = reihe(tage, DoubleArray(499) { -0.02 * dz[it] })
+        val b = Kursfaktoren.beta(w, zins, Faktor.ZINS)!!
+        assertEquals(-0.02, b.beta, 1e-9)
+        assertEquals(-2.0, Kursfaktoren.wirkungProzent(b), 1e-7)
+    }
+
+    @Test
+    fun faktorenJeArt() {
+        assertEquals(4, Kursfaktoren.faktorenFuer(true).size)
+        assertEquals(listOf(Faktor.INDEX, Faktor.DOLLAR), Kursfaktoren.faktorenFuer(false))
+        assertNull(Kursfaktoren.rechnen(emptyList(), emptyMap(), "DAX"))
+    }
+}

@@ -1,0 +1,110 @@
+package app.tryfolio.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.tryfolio.AppState
+import app.tryfolio.engine.Derivatives
+import app.tryfolio.engine.Einflussverzeichnis
+import app.tryfolio.i18n.Betrieb0812Texte
+import app.tryfolio.market.QuartalsXbrl
+import app.tryfolio.quartalsZahlen
+import app.tryfolio.ui.umbruch.Text
+import java.time.LocalDate
+import java.time.ZoneId
+
+// [0.88] Zeilen im Abschnitt "Wovon sie lebt": Umsatz je Segment im letzten Quartal mit Veraenderung zum Vorjahresquartal, darunter
+// Betriebskennzahlen (Filialen, Abonnenten ...), soweit die Firma sie im XBRL-Teil des 10-Q meldet. Die Zeilen laden, wenn der Abschnitt
+// geoeffnet wird; ohne Segmente und ohne Kennzahlen steht nichts da.
+
+private fun betragText(v: Double, waehrung: String): String {
+    val k = Fmt.compact(v).replace(' ', ' ')
+    return if (waehrung.isBlank()) k else Fmt.mitSymbol(k, Derivatives.currencySymbol(waehrung)).replace(' ', ' ')
+}
+
+private fun veraenderung(jetzt: Double, vorher: Double?): Double? = vorher?.takeIf { it > 0.0 }?.let { jetzt / it - 1.0 }
+
+private fun kennzahlName(n: String): String =
+    Betrieb0812Texte.t("bk." + n.lowercase().replace(" ", "")).ifBlank { n }
+
+private fun periodeText(a: QuartalsXbrl.Auswertung): String {
+    val ms = runCatching { LocalDate.parse(a.stichtag).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
+    return if (a.periode.startsWith("Q") && a.jahr > 0) "${a.periode} ${a.jahr}" else ms?.let { Fmt.date(it) } ?: a.stichtag
+}
+
+@Composable
+internal fun QuartalsAbschnitt(state: AppState, symbol: String) {
+    var erg by remember(symbol) { mutableStateOf<QuartalsXbrl.Auswertung?>(null) }
+    var fertig by remember(symbol) { mutableStateOf(false) }
+    // Nach Ablauf der Pause der SEC noch einmal laden: war der Abschnitt wegen der Pause leer, fuellt er sich jetzt
+    val pausenTakt = secPauseTakt()
+    LaunchedEffect(symbol, pausenTakt) { erg = state.quartalsZahlen(symbol)?.auswertung ?: erg; fertig = true }
+    val a = erg
+    if (a == null) {
+        // Ruht die SEC und liegt nichts Gespeichertes vor, steht der Grund dort, wo die Zeilen stuenden
+        if (fertig) secHinweisText(symbol)?.let { SecHinweisZeile(it) }
+        return
+    }
+    if (a.segmente.isEmpty() && a.kennzahlen.isEmpty()) return
+    var info by rememberSaveable(symbol, "quartal-info") { mutableStateOf(false) }
+    val grau = MaterialTheme.colorScheme.onSurfaceVariant
+    val stichtagMs = runCatching { LocalDate.parse(a.stichtag).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
+    Row(
+        Modifier.fillMaxWidth().zeilenKlick(role = Role.Button) { info = true }.padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ArtMarke(Einflussverzeichnis.Art.GEMELDET)
+        Spacer(Modifier.width(10.dp))
+        Text(Betrieb0812Texte.t("kopf", periodeText(a)), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.weight(1f))
+        stichtagMs?.let { Text(Fmt.date(it), style = MaterialTheme.typography.labelSmall, color = grau.copy(alpha = 0.75f), softWrap = false) }
+    }
+    if (a.segmente.isNotEmpty()) {
+        Text(
+            Betrieb0812Texte.t(if (a.art == 1) "regionen" else "segmente"), style = MaterialTheme.typography.labelMedium, color = grau,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+        )
+        val basis = a.umsatz?.takeIf { it > 0.0 } ?: a.segmente.sumOf { it.w }
+        a.segmente.forEachIndexed { i, s ->
+            val yoy = veraenderung(s.w, s.v)
+            val teile = buildList {
+                add(GewinnTeil(betragText(s.w, a.waehrung), false))
+                yoy?.let { add(GewinnTeil(Betrieb0812Texte.t("vorjahr", Fmt.signedPct(it * 100.0, 1).replace(' ', ' ')), it < 0.0)) }
+            }
+            BalkenZeile(app.tryfolio.engine.QuartalsNamen.segment(s.n, app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE), (s.w / basis).coerceIn(0.0, 1.0), AnteilsFarben.folge(i), teile) { info = true }
+        }
+    }
+    if (a.kennzahlen.isNotEmpty()) {
+        Text(
+            Betrieb0812Texte.t("betrieb"), style = MaterialTheme.typography.labelMedium, color = grau,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 2.dp),
+        )
+        a.kennzahlen.forEach { k ->
+            val wert = if (k.w >= 1e6) Fmt.compact(k.w) else Fmt.num(k.w, 0)
+            KeyValueRow(kennzahlName(k.n), wert, onClick = { info = true }, hint = k.v?.let { Betrieb0812Texte.t("vorjahrWert", if (it >= 1e6) Fmt.compact(it) else Fmt.num(it, 0)) })
+        }
+    }
+    if (info) {
+        val konzern = a.umsatz?.let { u ->
+            Betrieb0812Texte.t("info.konzern", betragText(u, a.waehrung), veraenderung(u, a.umsatzVorjahr)?.let { Fmt.signedPct(it * 100.0, 1) } ?: "–")
+        }.orEmpty()
+        MarktInfoBlatt(Betrieb0812Texte.t("info.titel"), Betrieb0812Texte.t("info.text") + if (konzern.isNotBlank()) "\n\n$konzern" else "") { info = false }
+    }
+}

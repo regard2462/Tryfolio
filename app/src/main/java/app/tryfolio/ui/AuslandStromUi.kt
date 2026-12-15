@@ -1,0 +1,93 @@
+package app.tryfolio.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.tryfolio.AppState
+import app.tryfolio.i18n.Sec0712Texte
+import app.tryfolio.market.AuslandStrom
+import app.tryfolio.market.Politik
+import app.tryfolio.market.SecInsider
+import app.tryfolio.plattform.SichereDatei
+import app.tryfolio.ui.umbruch.Text
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+// 6-K und 20-F ausländischer Emittenten im Ereignisstrom der Warnzeichen (market/AuslandStrom.kt): Die Zeilen stehen in der Liste der
+// 8-K-Warnzeichen des Werts. Geladen wird beim Öffnen des Hintergrunds, nur mit Kontaktangabe; das Ergebnis bleibt zwölf Stunden gemerkt.
+@Composable
+internal fun auslandStromModell(state: AppState, symbol: String, merker: SeitenMerker?): ListenModell? {
+    val settings by state.settingsFlow.collectAsStateWithLifecycle()
+    val sec by state.sec.collectAsStateWithLifecycle()
+    var erg by gemerkt<AuslandStrom.Ergebnis?>(merker, "ausland/erg") { AuslandStrom.gemerkt(symbol) }
+    var geladen by gemerkt(merker, "ausland/geladen") { false }
+    LaunchedEffect(symbol, settings.secKontakt) {
+        if (geladen) return@LaunchedEffect
+        val kennung = SecInsider.kennung(settings.secKontakt) ?: return@LaunchedEffect
+        try {
+            val cik = sec?.geschaefte?.firstOrNull { it.k.equals(symbol, true) }?.c?.ifBlank { null } ?: runCatching { state.ipoCik(symbol) }.getOrNull()
+            if (cik != null) {
+                erg = withContext(Dispatchers.Default) {
+                    val datei = runCatching { SichereDatei(java.io.File(state.store.ordner, "ausland_gelesen.json")) }.getOrNull()
+                    runCatching { AuslandStrom.laden(symbol, cik, kennung, LocalDate.now(ZoneOffset.UTC), datei) }.getOrNull()
+                } ?: erg
+            }
+        } finally {
+            if (isActive) geladen = true
+        }
+    }
+    val uri = LocalUriHandler.current
+    return remember(erg) { erg?.takeIf { it.zeilen.isNotEmpty() }?.let { auslandModell(it, uri) } }
+}
+
+// Hat der Wert auch 8-K-Warnzeichen, stehen die Zeilen der 6-K und 20-F darunter in derselben Liste.
+internal fun auslandMitWarn(warn: ListenModell?, ausland: ListenModell?, warnAnzahl: Int = 0): ListenModell? = when {
+    ausland == null -> warn
+    warn == null -> ausland
+    else -> ListenModell(
+        // Der Titel zaehlt die 6-K-Zeilen mit
+        titel = app.tryfolio.i18n.S.achtWarnTitel(warnAnzahl + ausland.zeilen.size), gross = warn.gross, kern = warn.kern, zeilen = warn.zeilen + ausland.zeilen,
+        info = warn.info, widgetState = warn.widgetState, widget = warn.widget, immerOffen = true,
+    )
+}
+
+private fun tagText(iso: String): String = Politik.tag(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso
+
+private fun auslandModell(erg: AuslandStrom.Ergebnis, uri: androidx.compose.ui.platform.UriHandler): ListenModell {
+    val liste = erg.zeilen
+    val arten = liste.flatMap { AuslandStrom.artenVon(it) }.distinct().sortedBy { it.ordinal }
+    return ListenModell(
+        titel = Sec0712Texte.t("ausl.titel", liste.size.toString()), gross = true, kern = null,
+        info = Sec0712Texte.t("ausl.info"), immerOffen = true,
+        zeilen = liste.mapIndexed { zi, e ->
+            ZeilenDaten("ausland-" + e.accession) { MitTrenner(zi > 0) {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .clickable { runCatching { uri.openUri(SecInsider.archivAdresse(erg.cik, e.accession, e.datei)) } }
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        AuslandStrom.artenVon(e).joinToString(", ") { Sec0712Texte.t("ausl.art." + it.name) },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (AuslandStrom.schwer(e)) LocalSignal.current.warn else MaterialTheme.colorScheme.onSurface,
+                    )
+                    PunktZeile(listOf(e.form, tagText(e.tag)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } }
+        },
+    )
+}

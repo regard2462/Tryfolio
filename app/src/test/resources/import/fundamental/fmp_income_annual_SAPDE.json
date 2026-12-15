@@ -1,0 +1,41 @@
+[
+ {
+  "date": "2025-12-31",
+  "symbol": "SAP.DE",
+  "reportedCurrency": "EUR",
+  "fiscalYear": "2025",
+  "period": "FY",
+  "revenue": 36800000000.0,
+  "grossProfit": 26900000000.0,
+  "operatingIncome": 7600000000.0,
+  "netIncome": 5900000000.0,
+  "ebitda": 8900000000.0,
+  "eps": 5.05
+ },
+ {
+  "date": "2024-12-31",
+  "symbol": "SAP.DE",
+  "reportedCurrency": "EUR",
+  "fiscalYear": "2024",
+  "period": "FY",
+  "revenue": 34176000000.0,
+  "grossProfit": 24300000000.0,
+  "operatingIncome": 4700000000.0,
+  "netIncome": 2616000000.0,
+  "ebitda": 6000000000.0,
+  "eps": 2.24
+ },
+ {
+  "date": "2023-12-31",
+  "symbol": "SAP.DE",
+  "reportedCurrency": "EUR",
+  "fiscalYear": "2023",
+  "period": "FY",
+  "revenue": 31207000000.0,
+  "grossProfit": 22000000000.0,
+  "operatingIncome": 2925000000.0,
+  "netIncome": 2058000000.0,
+  "ebitda": 4500000000.0,
+  "eps": 1.76
+ }
+]

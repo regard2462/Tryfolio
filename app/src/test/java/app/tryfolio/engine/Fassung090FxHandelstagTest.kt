@@ -1,0 +1,71 @@
+package app.tryfolio.engine
+
+import app.tryfolio.data.Candle
+import app.tryfolio.market.Portfolioverlauf
+import app.tryfolio.market.Portfolioverlauf.Waehrung
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.time.Instant
+import java.time.LocalDate
+
+// [0.90] Depotverlauf und Berichtswaehrung ordnen Devisenkerzen demselben Handelstag zu wie der Kaufwert (KaufTagKurs):
+// Sommer 23:00 UTC des Vortags, Winter 00:00 UTC (echte Stempel aus pruef090/kauftag/eurusd10.json).
+class Fassung090FxHandelstagTest {
+    private fun ms(s: String) = Instant.parse(s).toEpochMilli()
+    private fun kerze(stempel: String, kurs: Double) = Candle(ms(stempel), kurs, kurs, kurs, kurs)
+    private fun tagMs(iso: String) = LocalDate.parse(iso).toEpochDay() * 86_400_000L
+
+    private val fx = listOf(
+        kerze("2025-01-06T00:00:00Z", 1.0305347442626953), // Winter: Handelstag Mo 06.01.
+        kerze("2025-01-07T00:00:00Z", 1.0386372804641724), // Di 07.01.
+        kerze("2025-01-08T00:00:00Z", 1.034554123878479),  // Mi 08.01.
+        kerze("2025-07-17T23:00:00Z", 1.161548137664795),  // Sommer: Fr 18.07.
+        kerze("2025-07-20T23:00:00Z", 1.1630746126174927), // Mo 21.07.
+        kerze("2025-07-21T23:00:00Z", 1.1694538593292236), // Di 22.07.
+    )
+
+    @After fun zurueck() = KaufTagKurs.leeren()
+
+    private fun umgerechnet(tag: String): Double =
+        Portfolioverlauf.umrechnen(listOf(tagMs(tag) to 100.0), Waehrung.USD, Waehrung.EUR, fx).single().second
+
+    @Test fun depotverlaufNimmtImSommerDenKursDesHandelstags() {
+        KaufTagKurs.setzen("USD", fx)
+        val kauf = ms("2025-07-21T10:00:00Z")
+        val kaufKurs = KaufTagKurs.kursFuerKauf("USD", kauf, 9.99)
+        assertEquals(1.1630746126174927, kaufKurs, 1e-12)
+        assertEquals(100.0 / kaufKurs, umgerechnet("2025-07-21"), 1e-9)
+        assertEquals(100.0 / 1.1694538593292236, umgerechnet("2025-07-22"), 1e-9)
+    }
+
+    @Test fun depotverlaufNimmtImWinterDenKursDesHandelstags() {
+        KaufTagKurs.setzen("USD", fx)
+        val kauf = ms("2025-01-07T10:00:00Z")
+        assertEquals(1.0386372804641724, KaufTagKurs.kursFuerKauf("USD", kauf, 9.99), 1e-12)
+        assertEquals(100.0 / 1.0386372804641724, umgerechnet("2025-01-07"), 1e-9)
+    }
+
+    @Test fun wochenendeNimmtDenLetztenHandelstag() {
+        KaufTagKurs.setzen("USD", fx)
+        // Sa 19.07. und So 20.07. haben keine Kerze: gilt Fr 18.07.
+        assertEquals(100.0 / 1.161548137664795, umgerechnet("2025-07-19"), 1e-9)
+        assertEquals(100.0 / 1.161548137664795, umgerechnet("2025-07-20"), 1e-9)
+        assertEquals(KaufTagKurs.kursFuerKauf("USD", ms("2025-07-20T10:00:00Z"), 9.99), 1.161548137664795, 1e-12)
+    }
+
+    @Test fun handelstagKerzenGebenEineKerzeJeTagMitTagesbeginn() {
+        val k = KaufTagKurs.handelstagKerzen(fx)
+        assertEquals(tagMs("2025-07-21"), k[4].t)
+        assertEquals(1.1630746126174927, k[4].close, 0.0)
+        assertEquals(tagMs("2025-01-07"), k[1].t)
+    }
+
+    @Test fun berichtswaehrungOrdnetSommerkerzeDemHandelstagZu() {
+        // Aktienkerze Mo 21.07. 13:30 UTC (US-Boerse): Kurs des Handelstags 21.07. (Stempel 20.07. 23:00), nicht der vom 22.07.
+        val aktie = listOf(Candle(ms("2025-07-21T13:30:00Z"), 10.0, 10.0, 10.0, 10.0))
+        val p = Historie078.FxPaar("USDEUR=X", false, 1.0)
+        val r = Historie078.inBerichtswaehrung(aktie, fx, p).single()
+        assertEquals(10.0 * 1.1630746126174927, r.close, 1e-9)
+    }
+}

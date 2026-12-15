@@ -1,0 +1,71 @@
+package app.tryfolio.engine
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+// Parser gegen einen echten Auszug der englischen Wikipedia-Liste (Abruf 26.11.2026, Parsoid-HTML mit
+// absoluten Links, Baumlisten und data-mw-Attributen). Kein Netz im Test.
+class KonfliktWikiEchtTest {
+    private fun auszug(): String {
+        val f = listOf(
+            File("src/test/resources/konflikte/wiki-en-auszug.html"),
+            File("app/src/test/resources/konflikte/wiki-en-auszug.html"),
+            File("../app/src/test/resources/konflikte/wiki-en-auszug.html"),
+        ).first { it.isFile }
+        return f.readText(Charsets.UTF_8)
+    }
+
+    private val eintraege by lazy { KonfliktWiki.parseHtml(auszug(), "en") }
+
+    @Test
+    fun titelSindSauberUndEinzeln() {
+        val namen = eintraege.map { it.name }
+        assertTrue(namen.toString(), "Ecuadorian conflict" in namen)
+        assertTrue(namen.toString(), "Civil conflict in the Philippines" in namen)
+        assertTrue(namen.toString(), "Jamaican political conflict" in namen)
+        assertTrue(namen.toString(), "Congolese conflicts" in namen)
+        assertTrue(namen.toString(), "Myanmar civil war" in namen)
+        assertTrue(namen.toString(), "Aftermath / Spillover of the Syrian civil war" in namen)
+        assertTrue(namen.toString(), "Arab\u2013Israeli / Iran\u2013Israel proxy wars" in namen)
+        assertTrue(namen.all { '(' !in it && '<' !in it && "--" !in it && it.length <= 60 })
+    }
+
+    @Test
+    fun ranglistenWerdenIgnoriert() {
+        assertFalse(eintraege.any { it.name.startsWith("Rank") || it.name.contains("Deaths") })
+        assertEquals(8, eintraege.size)
+    }
+
+    @Test
+    fun jahrLinkUndRegion() {
+        val ecu = eintraege.first { it.name == "Ecuadorian conflict" }
+        assertEquals("1993", ecu.beginn)
+        assertEquals("South America", ecu.region)
+        assertEquals("https://en.wikipedia.org/wiki/Terrorism_in_Ecuador", ecu.url)
+        assertEquals("1943", eintraege.first { it.name == "Jamaican political conflict" }.beginn)
+        assertNotNull(eintraege.firstOrNull { it.name == "Congolese conflicts" && it.beginn == "1960" })
+        eintraege.forEach { assertTrue(it.url.startsWith("https://en.wikipedia.org/wiki/")) }
+    }
+
+    @Test
+    fun intensitaetenDerAbschnitte() {
+        assertEquals(KonfliktWiki.INT_SCHWER, eintraege.first { it.name == "Myanmar civil war" }.intensitaet)
+        assertEquals(KonfliktWiki.INT_KRIEG, eintraege.first { it.name == "Ecuadorian conflict" }.intensitaet)
+        assertEquals(KonfliktWiki.INT_BEGRENZT, eintraege.first { it.name == "Jamaican political conflict" }.intensitaet)
+        assertEquals(KonfliktWiki.INT_SCHARMUETZEL, eintraege.first { it.name == "Ethnic conflict in Ghana" }.intensitaet)
+    }
+
+    @Test
+    fun regionInDerSpracheDerApp() {
+        assertEquals("S\u00fcdamerika", KonfliktWiki.regionLokal("South America", true))
+        assertEquals("Nordamerika", KonfliktWiki.regionLokal("North America", true))
+        assertEquals("Asien", KonfliktWiki.regionLokal("Asia", true))
+        assertEquals("Oceania", KonfliktWiki.regionLokal("Oceania", false))
+        assertEquals("Africa", KonfliktWiki.regionLokal("Afrika", false))
+        assertEquals("Unbekannt", KonfliktWiki.regionLokal("Unbekannt", true))
+    }
+}

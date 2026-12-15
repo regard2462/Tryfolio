@@ -1,0 +1,67 @@
+package app.tryfolio.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.tryfolio.AppState
+import app.tryfolio.i18n.Sec0712Texte
+import app.tryfolio.market.AdvManager
+import app.tryfolio.market.Investoren
+import app.tryfolio.market.SecInsider
+import app.tryfolio.plattform.SichereDatei
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+// Angaben aus Form ADV unter den Kennzahlen eines Verwalters im Copytrading [0.88] (market/AdvManager.kt): verwaltetes Vermögen, Kunden,
+// Mitarbeiter, Sitz und der Verweis auf den Eintrag im Verzeichnis der Anlageberater (IAPD). Ohne Eintrag im Verzeichnis (Berkshire
+// Hathaway, Stiftungen, Staatsfonds) bleibt die Stelle leer.
+@Composable
+internal fun AdvZeilen(state: AppState, inv: Investoren.Investor) {
+    val settings by state.settingsFlow.collectAsStateWithLifecycle()
+    var stand by remember { mutableStateOf(AdvManager.gemerkt()) }
+    LaunchedEffect(inv.id, settings.secKontakt) {
+        val ziele = state.investoren.map { AdvManager.Ziel(it.cik, listOf(it.firma, it.name)) }
+        val kennung = SecInsider.kennung(settings.secKontakt)
+        stand = withContext(Dispatchers.Default) {
+            val datei = runCatching { SichereDatei(java.io.File(state.store.ordner, "adv_manager.json")) }.getOrNull()
+            runCatching { AdvManager.laden(ziele, kennung, datei) }.getOrNull()
+        } ?: stand
+    }
+    val e = stand?.eintraege?.get(inv.cik.trimStart('0')) ?: return
+    val s = Sec0712Texte
+    val info = s.t("adv.info") + " " + s.t("adv.quelle", e.tag.ifBlank { stand?.datei.orEmpty() }.let { iso -> app.tryfolio.market.Politik.tag(iso).takeIf { it > 0 }?.let { Fmt.date(it) } ?: iso })
+    val werte = listOfNotNull(
+        if (e.treffer == "name") s.t("adv.eintrag") to e.name.titelForm() else null,
+        if (e.raum > 0) s.t("adv.raum") to Fmt.dollarKompakt(e.raum) else null,
+        if (e.kunden > 0) s.t("adv.kunden") to Fmt.num(e.kunden.toDouble(), 0) else null,
+        if (e.mitarbeiter > 0) s.t("adv.mitarbeiter") to Fmt.num(e.mitarbeiter.toDouble(), 0) else null,
+        if (e.ort.isNotBlank()) s.t("adv.sitz") to ortText(e.ort, e.land) else null,
+    )
+    if (werte.isEmpty()) return
+    Kennzahlen(werte, werte.associate { it.first to info })
+    val uri = LocalUriHandler.current
+    if (e.crd.isNotBlank()) ActionLineWide(s.t("adv.link")) { runCatching { uri.openUri(AdvManager.iapdAdresse(e.crd)) } }
+}
+
+// "WESTPORT, CT" wird "Westport, CT"; Länder außer den USA stehen dahinter.
+internal fun ortText(ort: String, land: String): String {
+    val teile = ort.split(", ").map { it.trim() }.filter { it.isNotEmpty() }
+    val stadt = teile.firstOrNull().orEmpty().titelForm()
+    val rest = teile.drop(1).joinToString(", ")
+    val ausland = land.trim().takeIf { it.isNotEmpty() && !it.equals("United States", true) }?.titelForm()
+    return listOfNotNull(stadt.takeIf { it.isNotEmpty() }, rest.takeIf { it.isNotEmpty() }, ausland).joinToString(", ")
+}
+
+// Grossgeschriebene Namen des Verzeichnisses in gewohnter Schreibweise ("BRIDGEWATER ASSOCIATES, LP" wird "Bridgewater Associates, LP").
+internal fun String.titelForm(): String {
+    if (this != uppercase()) return this
+    return split(' ').joinToString(" ") { w ->
+        val kurz = w.trimEnd(',', '.')
+        if (kurz.length <= 2 || kurz in setOf("LLC", "LLP", "LP", "L.P", "USA", "II", "III", "IV")) w else w.lowercase().replaceFirstChar { it.uppercase() }
+    }
+}

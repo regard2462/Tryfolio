@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kurzbefehl_alarme">Alarme</string>
+    <string name="kurzbefehl_alarme_lang">Alarme und Mitteilungen</string>
+    <string name="kurzbefehl_quartale">Quartalszahlen</string>
+    <string name="kurzbefehl_quartale_lang">Termine der Quartalszahlen</string>
+    <string name="kurzbefehl_suche">Suche</string>
+    <string name="kurzbefehl_suche_lang">Wertpapier suchen</string>
+</resources>

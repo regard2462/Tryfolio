@@ -1,0 +1,290 @@
+package app.tryfolio.engine
+
+import app.tryfolio.data.Candle
+import app.tryfolio.data.Range
+import app.tryfolio.data.Series
+import app.tryfolio.i18n.ImportTexte
+import app.tryfolio.market.EigeneImporte
+import app.tryfolio.market.EigeneKurse
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+// Intraday-Kerzen und Ticks aus CSV (TradingView, FirstRate). Die Datei wird zu Kerzen eines Abstands (Ticks und
+// Sekundenkerzen zu Minutenkerzen) und je Symbol gespeichert. Im Chart der Wertpapierseite steht sie in den Zeitraeumen 1T, 1W und
+// 1M als eigene Reihe, bis zum letzten Tag der Datei (nicht bis heute). Tageswerte gehen in die eigenen Kursdateien.
+object ImportIntraday {
+    const val FORMAT = "intraday"
+    const val MAX_KERZEN = 1_500_000
+    private const val MIN_MS = 60_000L
+
+    // Reihe eines Symbols: Kerzen mit dem Abstand in Sekunden, Zeitzone der Datei und Waehrung der Kurse
+    class Reihe(val symbol: String, val zone: String, val abstandS: Int, val waehrung: String, val kerzen: List<Candle>)
+
+    class Info(val von: Long, val bis: Long, val anzahl: Int, val abstandS: Int, val zone: String, val waehrung: String)
+
+    // ------------------------------------------------------------ Zeit
+
+    private val ZEIT = Regex("""(\d{1,2}):(\d{2})(?::(\d{2})(?:[.,](\d{1,9}))?)?\s*(?:(Z)|([+-]\d{2}):?(\d{2}))?\s*$""")
+
+    // Zeitpunkt in ms seit 1970. Epoche in s oder ms gilt in UTC, ein Zeitstempel mit Versatz auch, sonst die Zeitzone der Datei.
+    internal fun zeitMs(roh: String, zone: ZoneId, tagZuerst: Boolean): Long? {
+        val s = roh.trim().trim('"')
+        if (s.isEmpty()) return null
+        if (s.all { it.isDigit() || it == '.' } && s.count { it == '.' } <= 1) {
+            val d = s.toDoubleOrNull() ?: return null
+            return when {
+                s.substringBefore('.').length >= 12 -> d.toLong()
+                s.substringBefore('.').length in 9..11 -> (d * 1000.0).toLong()
+                else -> null
+            }
+        }
+        val m = ZEIT.find(s) ?: return null
+        val datumTeil = s.substring(0, m.range.first).trim().trimEnd('T', 't', ' ')
+        val tag = KursDatei.datumTage(datumTeil, tagZuerst) ?: return null
+        val (j, mo, d) = KursDatei.datumAusTagen(tag)
+        val h = m.groupValues[1].toInt()
+        val mi = m.groupValues[2].toInt()
+        val se = m.groupValues[3].ifEmpty { "0" }.toInt()
+        val frac = m.groupValues[4].let { if (it.isEmpty()) 0L else (it + "00").take(3).toLong() }
+        if (h > 23 || mi > 59 || se > 60) return null
+        val sek = tag * 86_400L + h * 3600L + mi * 60L + se
+        return when {
+            m.groupValues[5] == "Z" -> sek * 1000L + frac
+            m.groupValues[6].isNotEmpty() -> {
+                val vs = m.groupValues[6]
+                val off = (vs.substring(1).toInt() * 3600L + m.groupValues[7].toInt() * 60L) * (if (vs[0] == '-') -1L else 1L)
+                (sek - off) * 1000L + frac
+            }
+            else -> LocalDateTime.of(j, mo, d, h, mi, se).atZone(zone).toInstant().toEpochMilli() + frac
+        }
+    }
+
+    // ------------------------------------------------------------ Lesen
+
+    class Vorschau(val zuordnung: ImportKern.Zuordnung, val tabelle: ImportKern.Tabelle, val kopflos: Boolean)
+
+    private val KOPFLOS = Regex("""^\d{4}-\d{2}-\d{2}[ T]\d{1,2}:\d{2}""")
+
+    fun vorschau(t: ImportKern.Tabelle, z: ImportKern.Zuordnung? = null): Vorschau? {
+        if (z != null) return Vorschau(z, t, z.kopf < 0)
+        val zu = ImportKern.zuordnen(t, ImportKern.schema(FORMAT))
+        if (zu != null) {
+            val hatZeit = zu.hat("zeit") || zu.hat("tag")
+            if (hatZeit && (zu.hat("close") || zu.hat("preis"))) return Vorschau(zu, t, false)
+        }
+        // Ohne Kopfzeile (FirstRate): Zeit, dann Kerze oder Tick nach Spaltenzahl
+        val e = t.zeilen.firstOrNull() ?: return null
+        if (!KOPFLOS.containsMatchIn(e.felder.firstOrNull().orEmpty())) return null
+        val m = LinkedHashMap<String, Int>()
+        m["zeit"] = 0
+        when {
+            e.felder.size >= 6 -> { m["open"] = 1; m["high"] = 2; m["low"] = 3; m["close"] = 4; m["volumen"] = 5 }
+            e.felder.size == 3 -> { m["preis"] = 1; m["volumen"] = 2 }
+            e.felder.size == 2 -> m["preis"] = 1
+            else -> return null
+        }
+        val namen = e.felder.indices.map { ImportTexte.t("intra.spalte", (it + 1).toString()) }
+        return Vorschau(ImportKern.Zuordnung(m, -1, ImportKern.Voreinstellung("firstrate", "FirstRate", emptySet(), emptyMap()), namen), t, true)
+    }
+
+    class Gelesen(val kerzen: List<Candle>, val abstandS: Int, val ticks: Boolean, val taeglich: Boolean)
+
+    // zone: Zeitzone fuer Zeitstempel ohne Versatz
+    fun lesen(v: Vorschau, zone: ZoneId): ImportKern.Ergebnis<Gelesen> {
+        val z = v.zuordnung
+        val dk = ImportKern.dezimalKomma(v.tabelle, z, listOf("open", "high", "low", "close", "preis"))
+        val zeilen = ImportKern.datenzeilen(v.tabelle, z)
+        val tagZuerst = KursDatei.tagZuerstErkennen(zeilen.mapNotNull { r -> (z.spalten["zeit"] ?: z.spalten["tag"])?.let { r.felder.getOrNull(it) } })
+        val fehler = ArrayList<ImportKern.Fehler>()
+        val ticks = !z.hat("close") && z.hat("preis")
+        val roh = ArrayList<Candle>(zeilen.size)
+        for (r in zeilen) {
+            if (r.felder.count { it.isNotBlank() } < 2) continue
+            val zeitText = z.wert(r, "zeit").let { zt ->
+                // Nur Uhrzeit: das Datum steht in einer eigenen Spalte
+                if (z.hat("tag") && z.hat("zeit") && !zt.any { it == '-' || it == '/' || it == '.' } && zt.contains(':')) z.wert(r, "tag") + " " + zt
+                else zt.ifEmpty { z.wert(r, "tag") }
+            }
+            val t = zeitMs(zeitText, zone, tagZuerst)
+            if (t == null) { fehler += ImportKern.Fehler(r.nr, "zeit", zeitText); continue }
+            fun p(f: String): Double? = z.wert(r, f).takeIf { it.isNotBlank() }?.let { ImportKern.zahl(it, dk) }?.takeIf { it.isFinite() && it > 0 }
+            val vol = z.wert(r, "volumen").takeIf { it.isNotBlank() }?.let { ImportKern.zahl(it, dk) }?.takeIf { it.isFinite() && it >= 0 } ?: 0.0
+            if (ticks) {
+                val x = p("preis")
+                if (x == null) { fehler += ImportKern.Fehler(r.nr, "zahl", z.wert(r, "preis")); continue }
+                roh += Candle(t, x, x, x, x, vol)
+            } else {
+                val c = p("close") ?: p("preis")
+                if (c == null) { fehler += ImportKern.Fehler(r.nr, "zahl", z.wert(r, "close")); continue }
+                val o = p("open") ?: c
+                roh += Candle(t, o, maxOf(p("high") ?: c, o, c), minOf(p("low") ?: c, o, c), c, vol)
+            }
+        }
+        val sortiert = roh.sortedBy { it.t }
+        // Kleinster Abstand zweier Zeitpunkte (ohne Gleichstand): bestimmt, ob zu Minuten verdichtet wird
+        var abstand = Long.MAX_VALUE
+        for (i in 1 until sortiert.size) { val d = sortiert[i].t - sortiert[i - 1].t; if (d > 0 && d < abstand) abstand = d }
+        val taeglich = sortiert.size >= 2 && abstand >= 20L * 3_600_000L
+        val kerzen = when {
+            sortiert.isEmpty() -> sortiert
+            taeglich -> sortiert
+            ticks || abstand < MIN_MS -> verdichten(sortiert, MIN_MS)
+            else -> sortiert
+        }
+        val aS = if (taeglich) 86_400 else if (ticks || abstand < MIN_MS) 60 else if (abstand == Long.MAX_VALUE) 60 else (abstand / 1000L).toInt()
+        return ImportKern.Ergebnis(Gelesen(kerzen.take(MAX_KERZEN), aS, ticks, taeglich), fehler, zeilen.size)
+    }
+
+    // Kerzen zu Kerzen eines groesseren Abstands in Millisekunden (Eroeffnung der ersten, Hoch, Tief, Schluss der letzten, Summe der Mengen)
+    fun verdichten(k: List<Candle>, abstandMs: Long): List<Candle> {
+        val aus = ArrayList<Candle>()
+        var kb = Long.MIN_VALUE
+        var o = 0.0; var h = 0.0; var l = 0.0; var c = 0.0; var v = 0.0
+        for (x in k) {
+            val b = Math.floorDiv(x.t, abstandMs)
+            if (b != kb) {
+                if (kb != Long.MIN_VALUE) aus += Candle(kb * abstandMs, o, h, l, c, v)
+                kb = b; o = x.open; h = x.high; l = x.low; c = x.close; v = x.volume
+            } else { h = maxOf(h, x.high); l = minOf(l, x.low); c = x.close; v += x.volume }
+        }
+        if (kb != Long.MIN_VALUE) aus += Candle(kb * abstandMs, o, h, l, c, v)
+        return aus
+    }
+
+    // ------------------------------------------------------------ Speicherform
+
+    fun kodieren(r: Reihe): String {
+        val b = StringBuilder("v1;").append(r.symbol).append(';').append(r.zone).append(';').append(r.abstandS).append(';').append(r.waehrung).append('\n')
+        for (c in r.kerzen) b.append(c.t).append(';').append(c.open).append(';').append(c.high).append(';').append(c.low).append(';').append(c.close).append(';').append(c.volume).append('\n')
+        return b.toString()
+    }
+
+    fun dekodieren(text: String): Reihe? {
+        val zl = text.split('\n')
+        val k = zl.firstOrNull()?.split(';') ?: return null
+        if (k.size < 5 || k[0] != "v1") return null
+        val ks = ArrayList<Candle>(zl.size)
+        for (i in 1 until zl.size) {
+            val p = zl[i].split(';')
+            if (p.size < 6) continue
+            ks += Candle(p[0].toLongOrNull() ?: continue, p[1].toDoubleOrNull() ?: continue, p[2].toDoubleOrNull() ?: continue, p[3].toDoubleOrNull() ?: continue, p[4].toDoubleOrNull() ?: continue, p[5].toDoubleOrNull() ?: 0.0)
+        }
+        return Reihe(k[1], k[2], k[3].toIntOrNull() ?: 60, k[4], ks)
+    }
+
+    fun id(symbol: String) = "intra-$symbol"
+
+    // Neue Kerzen ueber vorhandene legen: je Zeitpunkt gilt die neue
+    internal fun zusammen(alt: Reihe?, neu: Reihe): Reihe {
+        if (alt == null || alt.abstandS != neu.abstandS) return neu
+        val m = LinkedHashMap<Long, Candle>()
+        for (c in alt.kerzen) m[c.t] = c
+        for (c in neu.kerzen) m[c.t] = c
+        return Reihe(neu.symbol, neu.zone, neu.abstandS, neu.waehrung, m.values.sortedBy { it.t })
+    }
+
+    // ------------------------------------------------------------ Zugriff fuer den Chart
+
+    @Volatile private var merk: Pair<Pair<Int, String>, Reihe?>? = null
+
+    fun reihe(symbol: String): Reihe? {
+        val s = symbol.uppercase()
+        val st = EigeneImporte.stand.value
+        merk?.takeIf { it.first == (st to s) }?.let { return it.second }
+        val e = EigeneImporte.eintraegeDer(EigeneImporte.Art.INTRADAY).firstOrNull { it.kennung == s }
+        val r = e?.let { EigeneImporte.lesen(it.art, it.id) }?.let { dekodieren(it) }
+        merk = (st to s) to r
+        return r
+    }
+
+    fun hat(symbol: String): Boolean = EigeneImporte.eintraegeDer(EigeneImporte.Art.INTRADAY).any { it.kennung == symbol.uppercase() }
+
+    fun info(symbol: String): Info? = reihe(symbol)?.takeIf { it.kerzen.isNotEmpty() }?.let { Info(it.kerzen.first().t, it.kerzen.last().t, it.kerzen.size, it.abstandS, it.zone, it.waehrung) }
+
+    // Tage (Kalendertag der Zeitzone) der Kerzen, aufsteigend, mit dem Index der ersten Kerze je Tag
+    private fun tageDerKerzen(k: List<Candle>, zone: ZoneId): List<Pair<Long, Int>> {
+        val aus = ArrayList<Pair<Long, Int>>()
+        var letzter = Long.MIN_VALUE
+        for ((i, c) in k.withIndex()) {
+            val tag = Math.floorDiv(c.t + zone.rules.getOffset(java.time.Instant.ofEpochMilli(c.t)).totalSeconds * 1000L, 86_400_000L)
+            if (tag != letzter) { aus += tag to i; letzter = tag }
+        }
+        return aus
+    }
+
+    // Kerzen des Zeitraums, gerechnet vom letzten Tag der Datei: 1T der letzte Tag, 1W die letzten fuenf, 1M die letzten 21 Handelstage,
+    // verdichtet auf den Abstand des Zeitraums (2, 15, 30 Minuten), soweit die Datei feiner ist. In der Waehrung der Datei.
+    fun serie(symbol: String, range: Range): Pair<Series, String>? {
+        if (!range.intraday) return null
+        val r = reihe(symbol)?.takeIf { it.kerzen.isNotEmpty() } ?: return null
+        val zone = runCatching { ZoneId.of(r.zone) }.getOrDefault(ZoneId.of("UTC"))
+        val tage = tageDerKerzen(r.kerzen, zone)
+        val anzahl = when (range) { Range.D1 -> 1; Range.W1 -> 5; else -> 21 }
+        val ab = tage[maxOf(0, tage.size - anzahl)].second
+        val fenster = r.kerzen.subList(ab, r.kerzen.size)
+        val ziel = when (range) { Range.D1 -> 2; Range.W1 -> 15; else -> 30 } * MIN_MS
+        val k = if (r.abstandS * 1000L < ziel && r.abstandS < 86_400) verdichten(fenster, ziel) else fenster
+        return Series(k) to r.waehrung
+    }
+
+    // ------------------------------------------------------------ Sitzung
+
+    private val ZONEN = listOf("America/New_York", "UTC", "Europe/Berlin")
+
+    fun sitzung(dateiname: String, daten: ByteArray): ImportFormate.Sitzung? {
+        val t = ImportKern.tabelle(daten)
+        val schema = ImportKern.schema(FORMAT)
+        val v0 = vorschau(t) ?: return null
+        val vorgabe = ImportKern.kuerzelAusName(dateiname, ersatz = false, max = 16)
+        return object : ImportFormate.Sitzung {
+            override val format = ImportFormate.INTRADAY
+            var v = v0
+            var symbol = vorgabe
+            // Zeitstempel ohne Versatz: FirstRate und die meisten US-Exporte laufen in New Yorker Zeit
+            var zone = ZONEN[0]
+            var waehrung = KursDatei.waehrung(vorgabe).let { if (it == "GBp") "GBP" else it }
+            override fun spalte(feld: String, spalte: Int?) { v = vorschau(t, v.zuordnung.mit(feld, spalte)) ?: v }
+            override fun parameter(id: String, wert: String) {
+                when (id) {
+                    "symbol" -> { symbol = ImportKern.kennung(wert, 16); waehrung = KursDatei.waehrung(symbol).let { if (it == "GBp") "GBP" else it } }
+                    "zone" -> zone = wert.trim()
+                    else -> waehrung = wert.trim().uppercase().take(3)
+                }
+            }
+            private fun zoneOk() = runCatching { ZoneId.of(zone) }.getOrNull()
+            override fun modell(): ImportFormate.Modell {
+                val zi = zoneOk()
+                val e = lesen(v, zi ?: ZoneId.of("UTC"))
+                val g = e.daten
+                val summe = ArrayList<String>()
+                summe += ImportTexte.t(if (g.ticks) "intra.ticks" else "intra.kerzen", g.kerzen.size.toString())
+                if (g.kerzen.isNotEmpty()) {
+                    summe += ImportTexte.t("intra.zeitraum", ImportKern.tagText(Math.floorDiv(g.kerzen.first().t, 86_400_000L)), ImportKern.tagText(Math.floorDiv(g.kerzen.last().t, 86_400_000L)))
+                    summe += if (g.taeglich) ImportTexte.t("intra.taeglich") else ImportTexte.t("intra.abstand", (g.abstandS / 60).coerceAtLeast(1).toString())
+                }
+                val fehler = if (zi == null) e.fehler + ImportKern.Fehler(0, "zone", zone) else e.fehler
+                val felder = listOf("zeit", "tag", "open", "high", "low", "close", "preis", "volumen").filter { v.zuordnung.hat(it) }
+                return ImportFormate.modellMitTabelle(
+                    FORMAT, v.zuordnung, t, schema,
+                    listOf(ImportFormate.Param("symbol", symbol, true), ImportFormate.Param("zone", zone, false), ImportFormate.Param("waehrung", waehrung, false)),
+                    summe, fehler, g.kerzen.isNotEmpty() && symbol.isNotEmpty() && zi != null, felder,
+                )
+            }
+            override fun speichern(): Int {
+                val zi = zoneOk() ?: return 0
+                val g = lesen(v, zi).daten
+                if (g.kerzen.isEmpty() || symbol.isEmpty()) return 0
+                if (g.taeglich) {
+                    // Tageswerte gehoeren zu den eigenen Kursdateien
+                    return EigeneKurse.speichern(listOf(KursDatei.Reihe(symbol, g.kerzen.map { it.copy(t = Math.floorDiv(it.t, 86_400_000L) * 86_400_000L) }, KursDatei.waehrung(symbol))))
+                        .let { if (it > 0) g.kerzen.size else 0 }
+                }
+                val neu = Reihe(symbol, zone, g.abstandS, waehrung.ifBlank { "USD" }, g.kerzen)
+                val z = zusammen(reihe(symbol), neu)
+                val zeitraum = ImportKern.tagText(Math.floorDiv(z.kerzen.first().t, 86_400_000L)) + " " + ImportTexte.t("anl.bis") + " " + ImportKern.tagText(Math.floorDiv(z.kerzen.last().t, 86_400_000L))
+                val ok = EigeneImporte.speichern(EigeneImporte.Art.INTRADAY, id(symbol), symbol, symbol, z.kerzen.size, zeitraum, kodieren(z))
+                return if (ok) g.kerzen.size else 0
+            }
+        }
+    }
+}
