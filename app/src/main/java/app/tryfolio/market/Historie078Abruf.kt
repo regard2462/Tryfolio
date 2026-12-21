@@ -59,7 +59,11 @@ object Historie078Abruf {
     fun secAusgefallen(symbol: String): Boolean = symbol in secAus
 
     // Nur fuer Tests
-    internal fun zuruecksetzen() { speicher.clear(); secAus.clear(); kuerzelText = null; secAnfrage = null; secRueckoffMs = 5_000L; secPauseMs = 2_000L }
+    internal fun zuruecksetzen() { secRuheBis = 0L; speicher.clear(); secAus.clear(); kuerzelText = null; secAnfrage = null; secRueckoffMs = 5_000L; secPauseMs = 2_000L }
+
+    // Nach einer Sperre (403, 429) fragt die App die SEC zehn Minuten lang nicht
+    @Volatile private var secRuheBis = 0L
+    private const val SEC_RUHE_MS = 10 * 60_000L
 
     // Pausen vor dem Wiederholungsversuch des ganzen Abrufs (Rueckoff); fuer Tests kuerzbar
     internal var secRueckoffMs: Long = 5_000L
@@ -76,6 +80,7 @@ object Historie078Abruf {
         (frisch(schluessel, 24 * STUNDE) as? SecReihen)?.let { return it }
         return secSperre.withLock {
             (frisch(schluessel, 24 * STUNDE) as? SecReihen)?.let { return@withLock it }
+            if (System.currentTimeMillis() < secRuheBis) { secAus += symbol; return@withLock null }
             val kopf = mapOf("User-Agent" to kennung, "Accept" to "*/*")
             // [0.90] Ein Netzfehler (Code 0) oder Serverfehler (5xx) beim Gewinn je Aktie, dem ersten Begriff, liess die ganze Reihe entfallen, und die Karte nahm die
             // vier Jahre aus Yahoo (Exxon: "seit 2023" statt der SEC-Reihe seit 2007): ein zweiter Versuch nach zwei Sekunden. 403 und 429 beenden den Abruf wie bisher,
@@ -87,7 +92,7 @@ object Historie078Abruf {
                     delay(if (versuch == 0) 150L else secPauseMs)
                     val a = runCatching { secAnfrage?.invoke(url, kopf) ?: api.anfrage(url, kopf) }.getOrNull()
                     if (a?.ok == true) return a.text
-                    if (a != null && (a.code == 403 || a.code == 429)) { gesperrt = true; return null }
+                    if (a != null && (a.code == 403 || a.code == 429)) { gesperrt = true; secRuheBis = System.currentTimeMillis() + SEC_RUHE_MS; return null }
                     if (a != null && a.code != 0 && a.code < 500) return null
                 }
                 gestoert = true
@@ -102,7 +107,7 @@ object Historie078Abruf {
                 ergebnis = secAbrufen(symbol, splits, waehrung, ::text)
                 if (!gestoert || gesperrt) break
             }
-            if (ergebnis != null && !gestoert) merken(schluessel, ergebnis)
+            if (ergebnis != null && !gestoert && !gesperrt) merken(schluessel, ergebnis)
             if (gestoert || gesperrt) secAus += symbol else secAus -= symbol
             ergebnis
         }
@@ -127,18 +132,22 @@ object Historie078Abruf {
     @Suppress("UNCHECKED_CAST")
     suspend fun mitarbeiter(namen: List<String>, symbol: String): List<app.tryfolio.engine.MitarbeiterReihe.Punkt>? {
         (frisch("ma|$symbol", 7 * 24 * STUNDE) as? List<app.tryfolio.engine.MitarbeiterReihe.Punkt>)?.let { return it }
+        var gestoert = false
         var antwortete = false
         for (n in namen.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(2)) {
             val such = api.anfrage(FirmaWikidata.suchAdresse(n, "en") { java.net.URLEncoder.encode(it, "UTF-8") }, NasdaqKalender.KOPF)
-            val ids = such.takeIf { it.ok }?.text?.let { FirmaWikidata.treffer(it) }?.take(5) ?: continue
+            val ids = such.takeIf { it.ok }?.text?.let { FirmaWikidata.treffer(it) }?.take(5)
+            if (ids == null) { gestoert = true; continue }
             antwortete = true
             if (ids.isEmpty()) continue
             val e = api.anfrage(FirmaWikidata.eintraegeAdresse(ids, "claims"), NasdaqKalender.KOPF)
-            val reihe = e.takeIf { it.ok }?.text?.let { app.tryfolio.engine.MitarbeiterReihe.lesen(it, ids, symbol) } ?: continue
+            if (!e.ok) { gestoert = true; continue }
+            val reihe = e?.text?.let { app.tryfolio.engine.MitarbeiterReihe.lesen(it, ids, symbol) } ?: continue
             merken("ma|$symbol", reihe)
             return reihe
         }
-        if (!antwortete) return null
+        // Fiel eine Abfrage aus, ist "keine Reihe" nicht belegt
+        if (!antwortete || gestoert) return null
         merken("ma|$symbol", emptyList<app.tryfolio.engine.MitarbeiterReihe.Punkt>())
         return emptyList()
     }
@@ -156,25 +165,30 @@ object Historie078Abruf {
     @Suppress("UNCHECKED_CAST")
     suspend fun ftd(symbol: String, kennung: String, heute: LocalDate, dateien: Int = 6): List<Historie078.Ftd>? {
         (frisch("ftd|$symbol", 12 * STUNDE) as? List<Historie078.Ftd>)?.let { return it }
+        (frisch("ftdteil|$symbol", STUNDE / 2) as? List<Historie078.Ftd>)?.let { return it }
         val kuerzel = Historie078.ftdKuerzel(symbol)
         val kopf = mapOf("User-Agent" to kennung, "Accept" to "*/*")
         val aus = ArrayList<Historie078.Ftd>()
         var gelesen = 0
-        for (url in Historie078.ftdAdressen(heute, dateien)) {
+        // Die Dateien kommen mit der neuesten zuerst; nur die neueste darf fehlen (noch nicht veroeffentlicht), sonst haette die Reihe ein Loch
+        var luecke = false
+        for ((nr, url) in Historie078.ftdAdressen(heute, dateien).withIndex()) {
             delay(150)
-            val zip = runCatching { api.datei(url, 8_000_000, kopf) }.getOrNull() ?: continue
+            val zip = runCatching { api.datei(url, 8_000_000, kopf) }.getOrNull()
+            if (zip == null) { if (nr > 0) luecke = true; continue }
             val text = runCatching {
                 java.util.zip.ZipInputStream(zip.inputStream()).use { z ->
                     z.nextEntry ?: return@use null
                     z.readBytes().decodeToString()
                 }
-            }.getOrNull() ?: continue
+            }.getOrNull()
+            if (text == null) { luecke = true; continue }
             gelesen++
             aus += Historie078.ftdLesen(text, kuerzel)
         }
         if (gelesen == 0) return null
         val r = aus.sortedBy { it.tag }.distinctBy { it.tag }
-        merken("ftd|$symbol", r)
+        merken(if (luecke) "ftdteil|$symbol" else "ftd|$symbol", r)
         return r
     }
 

@@ -87,9 +87,19 @@ private class Rohquelle(val basen: List<Historie078.Basis>, val sec: Historie078
 internal var spannenLader: suspend (AppState, String, Quote, MarketApi.Profile, String, List<Qualitaet.Jahr>) -> List<SpannenQuelle> =
     { s, sym, q, p, k, j -> spannenLaden(s, sym, q, p, k, j) }
 
+// Werte, bei denen der letzte Aufruf von spannenLaden an einer Quelle ohne Antwort scheiterte oder nur mit einer schwaecheren Quelle zustande kam.
+// Eine leere Liste allein sagt das nicht: Junge Firmen haben keine Geschichte.
+internal object SpannenAusfall {
+    private val werte = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    fun melden(symbol: String, ausgefallen: Boolean) { if (ausgefallen) werte += symbol else werte -= symbol }
+    fun war(symbol: String): Boolean = symbol in werte
+}
+
 internal suspend fun spannenLaden(
     state: AppState, symbol: String, quote: Quote, p: MarketApi.Profile, kontakt: String, jahre: List<Qualitaet.Jahr>,
 ): List<SpannenQuelle> {
+    // Bis die Quellen geantwortet haben, gilt der Abruf als ausgefallen
+    SpannenAusfall.melden(symbol, true)
     val handel = quote.nativeCurrency
     val bericht = p.financialCurrency.ifBlank { jahre.lastOrNull()?.waehrung.orEmpty() }
     var faktor = Historie078.waehrungsFaktor(handel, bericht)
@@ -121,6 +131,7 @@ internal suspend fun spannenLaden(
     if (kennung != null && handel == "USD" && !symbol.contains('.')) {
         Historie078Abruf.secReihen(symbol, kennung, splits, bericht.ifBlank { "USD" })?.let { quellen += Rohquelle(it.basen, it, Herkunft.SEC) }
     }
+    SpannenAusfall.melden(symbol, quellen.isEmpty() || Historie078Abruf.secAusgefallen(symbol))
     // Jahresabschluesse der App (bis zu zehn Jahre), wenn sie in der Berichtswaehrung stehen
     if (jahre.isNotEmpty() && jahre.maxBy { it.ende }.waehrung.let { it.isBlank() || it == bericht || bericht.isBlank() }) {
         val b = Historie078.basenAusJahren(jahre, splits, p.mehr.aktien.takeIf { it > 0.0 })

@@ -126,7 +126,8 @@ data class Candle(val t: Long, val open: Double, val high: Double, val low: Doub
 // Kursreihe mit dem Handelsfenster des Tages. dayStart und dayEnd spannen im Tageschart die Zeitachse auf
 // (mit vor- und nachboerslichem Handel), damit die Linie dort endet, wo der Tag steht.
 // platz: Kennung der Plaetze, aus denen ein Tageschart entstand (engine/ChartStart); leer bei anderen Zeitraeumen und alten Staenden.
-data class Series(val candles: List<Candle>, val dayStart: Long = 0L, val dayEnd: Long = 0L, val platz: String = "") {
+// nurLokal: keine Quelle hat geantwortet, die Kerzen stammen allein aus der Aufzeichnung auf dem Geraet (nicht als ganze Reihe merken)
+data class Series(val candles: List<Candle>, val dayStart: Long = 0L, val dayEnd: Long = 0L, val platz: String = "", val nurLokal: Boolean = false) {
     // true, wenn sich Handelsfenster und Kurse ueberschneiden. Nach Handelsschluss meldet Yahoo teils schon das
     // Fenster des naechsten Handelstags, waehrend die Kurse noch vom letzten stammen.
     val fensterPasst: Boolean

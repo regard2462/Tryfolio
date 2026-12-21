@@ -860,7 +860,7 @@ class MarketRepository(
         val rate = ExchangeRates.rate(quote.nativeCurrency, fx.value) ?: return alt()
         val raw = api.candles(symbol, "10y", "1d", prePost = false)
         val data = convert(raw.copy(candles = raw.candles.filter { it.close.isFinite() && it.close > 0 }), rate)
-        if (data.candles.isEmpty()) return alt()
+        if (data.candles.isEmpty() || data.nurLokal) return alt().ifEmpty { data.candles }
         reiheMerken(key, data)
         return data.candles
     }
@@ -871,9 +871,11 @@ class MarketRepository(
     suspend fun gesamtHistorie(symbol: String): List<Candle> {
         val key = "$symbol|GESAMT"
         reiheGueltig(key, app.tryfolio.engine.Zeitgrenzen.GESAMTREIHE_MS, auchDatei = true)?.let { return it.candles }
-        val raw = api.candlesBetween(symbol, 0L, System.currentTimeMillis() / 1000)
+        // Auch nach einem Fehler gilt die aeltere gespeicherte Reihe, nicht nur nach einer leeren Antwort
+        val raw = ohneAbbruch { api.candlesBetween(symbol, 0L, System.currentTimeMillis() / 1000) }.getOrElse { Series(emptyList()) }
         val data = raw.copy(candles = raw.candles.filter { it.close.isFinite() && it.close > 0 })
-        if (data.candles.isEmpty()) return reiheGueltig(key, app.tryfolio.engine.Zeitgrenzen.GESAMTREIHE_MS, veraltetErlaubt = true, auchDatei = true)?.candles.orEmpty()
+        // Nur die Aufzeichnung auf dem Geraet (keine Quelle antwortete): die gespeicherte lange Reihe bleibt, gemerkt wird nichts
+        if (data.candles.isEmpty() || data.nurLokal) return reiheGueltig(key, app.tryfolio.engine.Zeitgrenzen.GESAMTREIHE_MS, veraltetErlaubt = true, auchDatei = true)?.candles?.takeIf { it.isNotEmpty() } ?: data.candles
         reiheMerken(key, data, auchDatei = true)
         return data.candles
     }
@@ -883,9 +885,11 @@ class MarketRepository(
     suspend fun langeIndexHistorie(symbol: String): List<Candle> {
         val key = "$symbol|LANG"
         reiheGueltig(key, app.tryfolio.engine.Zeitgrenzen.GESAMTREIHE_MS, auchDatei = true)?.let { return it.candles }
-        val raw = api.candlesBetween(symbol, INDEX_AB_SEK, System.currentTimeMillis() / 1000)
+        // Auch nach einem Fehler gilt die aeltere gespeicherte Reihe, nicht nur nach einer leeren Antwort
+        val raw = ohneAbbruch { api.candlesBetween(symbol, INDEX_AB_SEK, System.currentTimeMillis() / 1000) }.getOrElse { Series(emptyList()) }
         val data = raw.copy(candles = raw.candles.filter { it.close.isFinite() && it.close > 0 })
-        if (data.candles.isEmpty()) return reiheGueltig(key, app.tryfolio.engine.Zeitgrenzen.GESAMTREIHE_MS, veraltetErlaubt = true, auchDatei = true)?.candles.orEmpty()
+        // Nur die Aufzeichnung auf dem Geraet (keine Quelle antwortete): die gespeicherte lange Reihe bleibt, gemerkt wird nichts
+        if (data.candles.isEmpty() || data.nurLokal) return reiheGueltig(key, app.tryfolio.engine.Zeitgrenzen.GESAMTREIHE_MS, veraltetErlaubt = true, auchDatei = true)?.candles?.takeIf { it.isNotEmpty() } ?: data.candles
         reiheMerken(key, data, auchDatei = true)
         return data.candles
     }

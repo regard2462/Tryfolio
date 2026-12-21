@@ -1075,6 +1075,7 @@ internal object ExportBauer {
         val zeilen = zeilenBasis + zeilenErweitert
         // Rechenweg des Ertragswerts: Gewinn je Aktie durch Kapitalkosten, dazu Kasse minus Finanzschulden je Aktie (sonst passt der Wert nicht zur Formel)
         val notizen = ArrayList<String>()
+        if (daten.vorlaeufig) notizen += app.tryfolio.i18n.Bewertung090Texte.text(de, "vorlaeufig.satz")
         ergebnisse.firstOrNull { it.modell == Bewertungsmodelle.Modell.EPV && it.anwendbar && it.wertJeAktie != null }?.let { ep ->
             val v = ep.wertJeAktie ?: return@let
             val kk = ep.annahmen.firstOrNull { it.art == Bewertungsmodelle.Art.KAPITALKOSTEN }?.wert

@@ -126,7 +126,8 @@ internal fun SignaleBlock(
                 SignalDaten(
                     Quelle.MODELLE, lage, wText("w.modelle"),
                     if (gesamt.anzahl < Widerspruch.MIN_MODELLE_URTEIL) Runde7bTexte.t("a.modelle.n.duenn", gesamt.anzahl.toString(), seite.preis(gesamt.median, m.lage.bericht))
-                    else wText("w.modelle.n", gesamt.anzahl.toString(), seite.preis(gesamt.median, m.lage.bericht)),
+                    else wText("w.modelle.n", gesamt.anzahl.toString(), seite.preis(gesamt.median, m.lage.bericht)) +
+                        (if (m.vorlaeufig) PUNKT + bm090Text("vorlaeufig.kurz") else ""),
                     if (m.uneinheitlich) app.tryfolio.i18n.Bewertung086Texte.t("ein.uneinheitlich") else bmText("ein." + e.name), { zuAbschnitt("bewertung-modelle") },
                 ),
             )

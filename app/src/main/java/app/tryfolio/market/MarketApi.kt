@@ -570,7 +570,7 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
             Intradayspur.aufzeichnen(kanon, roh.candles, interval, kette.zuletztSchluessel)
             Intradayspur.ergaenzt(kanon, roh, range, interval)
         }
-        return Kursspur.ergaenzt(kanon, EigeneKurse.ergaenzt(kanon, mitSpur, range, interval), range, interval)
+        return Kursspur.ergaenzt(kanon, EigeneKurse.ergaenzt(kanon, mitSpur, range, interval), range, interval).lokalWenn(roh)
     }
 
     private val MAX_GENUG_KERZEN = 400
@@ -595,8 +595,10 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         val kanon = Symbolabbild.kanonisch(symbol)
         val roh = allgemeinOhneRand.kerzenZwischen(symbol, fromSec * 1000L, toSec * 1000L, interval)
         withContext(Dispatchers.IO) { Kursspur.aufzeichnen(kanon, roh.candles, interval, allgemeinOhneRand.zuletztSchluessel) }
-        return Kursspur.ergaenzt(kanon, EigeneKurse.ergaenzt(kanon, roh, fromSec * 1000L, toSec * 1000L, interval), fromSec * 1000L, toSec * 1000L, interval)
+        return Kursspur.ergaenzt(kanon, EigeneKurse.ergaenzt(kanon, roh, fromSec * 1000L, toSec * 1000L, interval), fromSec * 1000L, toSec * 1000L, interval).lokalWenn(roh)
     }
+
+    private fun Series.lokalWenn(roh: Series): Series = if (roh.candles.isEmpty() && candles.isNotEmpty()) copy(nurLokal = true) else this
 
     // Bis zu 20 Werte in einer Abfrage. Werte ohne Antwort fehlen in der Karte.
     suspend fun schlusskurse(symbols: List<String>, range: String, interval: String = "1d"): Map<String, List<Candle>> {
@@ -1506,24 +1508,24 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     }
 
     @Serializable
-    private data class LookupEnvelope(@SerialName("finance") val finance: LookupFinance? = null)
+    private data class LookupEnvelope(val finance: LookupFinance? = null)
 
     @Serializable
-    private data class LookupFinance(@SerialName("result") val result: List<LookupResult>? = null)
+    private data class LookupFinance(val result: List<LookupResult>? = null)
 
     @Serializable
-    private data class LookupResult(@SerialName("documents") val documents: List<LookupDoc>? = null)
+    private data class LookupResult(val documents: List<LookupDoc>? = null)
 
     @Serializable
     private data class LookupDoc(
-        @SerialName("symbol") val symbol: String? = null,
-        @SerialName("exchange") val exchange: String? = null,
-        @SerialName("shortName") val shortName: String? = null,
-        @SerialName("regularMarketPrice") val regularMarketPrice: RawValue? = null,
+        val symbol: String? = null,
+        val exchange: String? = null,
+        val shortName: String? = null,
+        val regularMarketPrice: RawValue? = null,
     )
 
     @Serializable
-    private data class RawValue(@SerialName("raw") val raw: Double? = null)
+    private data class RawValue(val raw: Double? = null)
 
     // ------------------------------------------------------------ Optionsumsatz (Long/Short)
 
@@ -1550,8 +1552,9 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         val (_, dates, erste) = kettenLesen(first) ?: return null
         val alle = ArrayList(erste)
         for (d in dates.drop(1).take(expiries - 1)) {
-            val body = get("$Q1/v7/finance/options/${enc(symbol)}?date=$d&crumb=${enc(c)}") ?: break
-            alle += kettenLesen(body)?.third ?: break
+            // Fehlt ein Verfall, waere die Summe unvollstaendig und verzerrte Long und Short: wie ein Netzfehler behandeln
+            val body = get("$Q1/v7/finance/options/${enc(symbol)}?date=$d&crumb=${enc(c)}") ?: throw IOException("Verfall nicht abrufbar")
+            alle += kettenLesen(body)?.third ?: throw IOException("Verfall nicht lesbar")
         }
         return volumenAus(alle).takeIf { it.total > 0 }
     }
@@ -1626,8 +1629,9 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         val (kurs, termine, kontrakte) = kettenLesen(erste) ?: return null
         val alle = ArrayList(kontrakte)
         for (d in termine.drop(1).take(faelligkeiten - 1)) {
-            val body = get("$Q1/v7/finance/options/${enc(symbol)}?date=$d&crumb=${enc(c)}") ?: break
-            alle += kettenLesen(body)?.third ?: break
+            // Fehlt ein Verfall, waere die Kette unvollstaendig: null, dann gilt die Kette der Nasdaq
+            val body = get("$Q1/v7/finance/options/${enc(symbol)}?date=$d&crumb=${enc(c)}") ?: return null
+            alle += kettenLesen(body)?.third ?: return null
         }
         return if (alle.isEmpty() || kurs <= 0) null else kurs to alle
     }
@@ -1884,21 +1888,21 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     // ------------------------------------------------------------ JSON-Modelle
 
     @Serializable
-    private data class QuoteEnvelope(@SerialName("quoteResponse") val quoteResponse: QuoteResult? = null)
+    private data class QuoteEnvelope(val quoteResponse: QuoteResult? = null)
 
     @Serializable
-    private data class QuoteResult(@SerialName("result") val result: List<YahooQuote>? = null)
+    private data class QuoteResult(val result: List<YahooQuote>? = null)
 
     @Serializable
     private data class YahooQuote(
-        @SerialName("symbol") val symbol: String? = null,
-        @SerialName("shortName") val shortName: String? = null,
-        @SerialName("longName") val longName: String? = null,
-        @SerialName("currency") val currency: String? = null,
-        @SerialName("exchange") val exchange: String? = null,
-        @SerialName("fullExchangeName") val fullExchangeName: String? = null,
-        @SerialName("marketState") val marketState: String? = null,
-        @SerialName("quoteType") val quoteType: String? = null,
+        val symbol: String? = null,
+        val shortName: String? = null,
+        val longName: String? = null,
+        val currency: String? = null,
+        val exchange: String? = null,
+        val fullExchangeName: String? = null,
+        val marketState: String? = null,
+        val quoteType: String? = null,
         @SerialName("regularMarketPrice") val price: Double? = null,
         @SerialName("regularMarketPreviousClose") val prevClose: Double? = null,
         @SerialName("regularMarketOpen") val open: Double? = null,
@@ -1908,12 +1912,12 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         @SerialName("averageDailyVolume10Day") val avgVolume10: Double? = null,
         @SerialName("fiftyTwoWeekHigh") val high52: Double? = null,
         @SerialName("fiftyTwoWeekLow") val low52: Double? = null,
-        @SerialName("marketCap") val marketCap: Double? = null,
+        val marketCap: Double? = null,
         @SerialName("trailingPE") val pe: Double? = null,
         @SerialName("epsTrailingTwelveMonths") val epsLetzte: Double? = null,
         @SerialName("epsForward") val epsErwartet: Double? = null,
-        @SerialName("preMarketPrice") val preMarketPrice: Double? = null,
-        @SerialName("postMarketPrice") val postMarketPrice: Double? = null,
+        val preMarketPrice: Double? = null,
+        val postMarketPrice: Double? = null,
         @SerialName("regularMarketTime") val regularTime: Long? = null,
         @SerialName("preMarketTime") val preTime: Long? = null,
         @SerialName("postMarketTime") val postTime: Long? = null,
@@ -1982,101 +1986,101 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
     }
 
     @Serializable
-    private data class SparkEnvelope(@SerialName("spark") val spark: SparkResult? = null)
+    private data class SparkEnvelope(val spark: SparkResult? = null)
 
     @Serializable
-    private data class SparkResult(@SerialName("result") val result: List<SparkWert>? = null)
+    private data class SparkResult(val result: List<SparkWert>? = null)
 
     @Serializable
-    private data class SparkWert(@SerialName("symbol") val symbol: String = "", @SerialName("response") val response: List<ChartData>? = null)
+    private data class SparkWert(val symbol: String = "", val response: List<ChartData>? = null)
 
     @Serializable
-    private data class ChartEnvelope(@SerialName("chart") val chart: ChartResult? = null)
+    private data class ChartEnvelope(val chart: ChartResult? = null)
 
     @Serializable
-    private data class ChartResult(@SerialName("result") val result: List<ChartData>? = null)
+    private data class ChartResult(val result: List<ChartData>? = null)
 
     @Serializable
     private data class ChartData(
-        @SerialName("meta") val meta: ChartMeta? = null,
-        @SerialName("timestamp") val timestamp: List<Long>? = null,
-        @SerialName("indicators") val indicators: Indicators? = null,
-        @SerialName("events") val events: ChartEvents? = null,
+        val meta: ChartMeta? = null,
+        val timestamp: List<Long>? = null,
+        val indicators: Indicators? = null,
+        val events: ChartEvents? = null,
     )
 
     @Serializable
     private data class ChartEvents(
-        @SerialName("dividends") val dividends: Map<String, DividendJson>? = null,
-        @SerialName("splits") val splits: Map<String, SplitJson>? = null,
+        val dividends: Map<String, DividendJson>? = null,
+        val splits: Map<String, SplitJson>? = null,
     )
 
     @Serializable
     private data class SplitJson(
-        @SerialName("date") val date: Long? = null,
-        @SerialName("numerator") val numerator: Double? = null,
-        @SerialName("denominator") val denominator: Double? = null,
+        val date: Long? = null,
+        val numerator: Double? = null,
+        val denominator: Double? = null,
     )
 
     @Serializable
     private data class DividendJson(
-        @SerialName("amount") val amount: Double? = null,
-        @SerialName("date") val date: Long? = null,
+        val amount: Double? = null,
+        val date: Long? = null,
     )
 
     @Serializable
-    private data class TradingPeriod(@SerialName("start") val start: Long? = null, @SerialName("end") val end: Long? = null)
+    private data class TradingPeriod(val start: Long? = null, val end: Long? = null)
 
     @Serializable
     private data class TradingPeriods(
-        @SerialName("pre") val pre: TradingPeriod? = null,
-        @SerialName("regular") val regular: TradingPeriod? = null,
-        @SerialName("post") val post: TradingPeriod? = null,
+        val pre: TradingPeriod? = null,
+        val regular: TradingPeriod? = null,
+        val post: TradingPeriod? = null,
     )
 
     @Serializable
     private data class ChartMeta(
-        @SerialName("symbol") val symbol: String? = null,
-        @SerialName("currency") val currency: String? = null,
-        @SerialName("exchangeName") val exchangeName: String? = null,
-        @SerialName("shortName") val shortName: String? = null,
-        @SerialName("longName") val longName: String? = null,
-        @SerialName("regularMarketPrice") val regularMarketPrice: Double? = null,
-        @SerialName("chartPreviousClose") val chartPreviousClose: Double? = null,
-        @SerialName("previousClose") val previousClose: Double? = null,
-        @SerialName("regularMarketDayHigh") val regularMarketDayHigh: Double? = null,
-        @SerialName("regularMarketDayLow") val regularMarketDayLow: Double? = null,
-        @SerialName("regularMarketVolume") val regularMarketVolume: Double? = null,
-        @SerialName("regularMarketTime") val regularMarketTime: Long? = null,
-        @SerialName("gmtoffset") val gmtoffset: Long? = null,
-        @SerialName("fiftyTwoWeekHigh") val fiftyTwoWeekHigh: Double? = null,
-        @SerialName("fiftyTwoWeekLow") val fiftyTwoWeekLow: Double? = null,
-        @SerialName("currentTradingPeriod") val currentTradingPeriod: TradingPeriods? = null,
+        val symbol: String? = null,
+        val currency: String? = null,
+        val exchangeName: String? = null,
+        val shortName: String? = null,
+        val longName: String? = null,
+        val regularMarketPrice: Double? = null,
+        val chartPreviousClose: Double? = null,
+        val previousClose: Double? = null,
+        val regularMarketDayHigh: Double? = null,
+        val regularMarketDayLow: Double? = null,
+        val regularMarketVolume: Double? = null,
+        val regularMarketTime: Long? = null,
+        val gmtoffset: Long? = null,
+        val fiftyTwoWeekHigh: Double? = null,
+        val fiftyTwoWeekLow: Double? = null,
+        val currentTradingPeriod: TradingPeriods? = null,
     )
 
     @Serializable
-    private data class Indicators(@SerialName("quote") val quote: List<Ohlc>? = null)
+    private data class Indicators(val quote: List<Ohlc>? = null)
 
     @Serializable
     private data class Ohlc(
-        @SerialName("open") val open: List<Double?>? = null,
-        @SerialName("high") val high: List<Double?>? = null,
-        @SerialName("low") val low: List<Double?>? = null,
-        @SerialName("close") val close: List<Double?>? = null,
-        @SerialName("volume") val volume: List<Double?>? = null,
+        val open: List<Double?>? = null,
+        val high: List<Double?>? = null,
+        val low: List<Double?>? = null,
+        val close: List<Double?>? = null,
+        val volume: List<Double?>? = null,
     )
 
     @Serializable
-    private data class SearchEnvelope(@SerialName("quotes") val quotes: List<SearchQuote>? = null)
+    private data class SearchEnvelope(val quotes: List<SearchQuote>? = null)
 
     @Serializable
     private data class SearchQuote(
-        @SerialName("symbol") val symbol: String? = null,
-        @SerialName("shortname") val shortname: String? = null,
-        @SerialName("longname") val longname: String? = null,
-        @SerialName("quoteType") val quoteType: String? = null,
-        @SerialName("exchDisp") val exchDisp: String? = null,
-        @SerialName("sector") val sector: String? = null,
-        @SerialName("industry") val industry: String? = null,
+        val symbol: String? = null,
+        val shortname: String? = null,
+        val longname: String? = null,
+        val quoteType: String? = null,
+        val exchDisp: String? = null,
+        val sector: String? = null,
+        val industry: String? = null,
     )
 }
 

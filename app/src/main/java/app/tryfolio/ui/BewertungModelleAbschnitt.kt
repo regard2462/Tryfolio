@@ -57,6 +57,7 @@ import app.tryfolio.engine.GewinnSchnitt
 import app.tryfolio.engine.Historie078
 import app.tryfolio.engine.LaenderPraemie
 import app.tryfolio.engine.LynchTyp
+import app.tryfolio.engine.Modelldatenlage
 import app.tryfolio.engine.Qualitaet
 import app.tryfolio.engine.Splits
 import app.tryfolio.i18n.Bewertungsmodelle085Texte
@@ -112,6 +113,8 @@ internal class ModellDaten(
     val historie: Map<Historie078.Art, Historie078.Spanne> = emptyMap(),
     // [0.90] Die schlanke Fassung (Finder) hatte keine Baender der Geschichte im Speicher: ihr Median folgt den Jahresabschluessen und kann vom Median der Seite abweichen
     val vereinfacht: Boolean = false,
+    // Eine Quelle der Zusatzdaten fehlt noch oder fiel aus (engine/Modelldatenlage): Zahl der Modelle und Median koennen sich noch aendern
+    val vorlaeufig: Boolean = false,
 )
 
 // [0.90] Die Baender der Geschichte je Wert, wie die Seite sie zuletzt geladen hat (zwoelf Stunden): der Finder rechnet mit ihnen, wenn sie da sind, und nennt
@@ -138,24 +141,36 @@ private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 internal class ModellRoh(
     val zins: app.tryfolio.engine.Kapitalkosten.Zins?, val kurse: List<Candle>, val sec: List<Historie078.Basis>?, val div: Triple<Int?, Double?, Double?>?,
     val baender: Map<Historie078.Art, Historie078.Spanne>,
+    // false: Mindestens eine Quelle antwortete nicht (engine/Modelldatenlage)
+    val vollstaendig: Boolean = true,
 )
 
 internal object ModellRohSpeicher {
     private const val GUELTIG_MS = 10 * 60_000L
     private const val GUELTIG_OHNE_BAENDER_MS = 2 * 60_000L
+    private const val LETZTER_VOLLER_MS = 24 * 3_600_000L
     private val eintraege = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Any>>()
 
-    internal fun merken(symbol: String, roh: Any, jetzt: Long = System.currentTimeMillis()) { eintraege[symbol] = jetzt to roh }
+    // Letzter vollstaendiger Stand je Wert: die Seite zeigt ihn sofort und behaelt ihn, wenn eine Quelle beim neuen Abruf ausfaellt
+    private val volle = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, ModellRoh>>()
+
+    internal fun merken(symbol: String, roh: Any, jetzt: Long = System.currentTimeMillis()) {
+        eintraege[symbol] = jetzt to roh
+        if (roh is ModellRoh && roh.vollstaendig && roh.baender.isNotEmpty()) volle[symbol] = jetzt to roh
+    }
+
+    internal fun letzterVoller(symbol: String, jetzt: Long = System.currentTimeMillis()): ModellRoh? =
+        volle[symbol]?.takeIf { jetzt - it.first < LETZTER_VOLLER_MS }?.second
 
     private fun holenRoh(symbol: String, jetzt: Long): ModellRoh? = eintraege[symbol]?.takeIf {
         val r = it.second as ModellRoh
-        jetzt - it.first < (if (r.baender.isNotEmpty()) GUELTIG_MS else GUELTIG_OHNE_BAENDER_MS)
+        jetzt - it.first < (if (r.baender.isNotEmpty() && r.vollstaendig) GUELTIG_MS else GUELTIG_OHNE_BAENDER_MS)
     }?.second as? ModellRoh
 
     // Liegt der volle Stand (mit Baendern der Geschichte) im Speicher? Dann braucht die Seite keine zweite Stufe.
-    fun liegtVor(symbol: String, jetzt: Long = System.currentTimeMillis()): Boolean = holenRoh(symbol, jetzt)?.baender?.isNotEmpty() == true
+    fun liegtVor(symbol: String, jetzt: Long = System.currentTimeMillis()): Boolean = holenRoh(symbol, jetzt)?.let { it.vollstaendig && it.baender.isNotEmpty() } == true
     internal fun holen(symbol: String, jetzt: Long = System.currentTimeMillis()): Any? = holenRoh(symbol, jetzt)
-    internal fun leeren() = eintraege.clear()
+    internal fun leeren() { eintraege.clear(); volle.clear() }
 }
 
 // [0.90] Wie lange die Seite auf die Baender der Geschichte wartet, bevor sie die Modelle mit dem ersten Stand einmal stabil zeigt (wie bei Waage und Insider)
@@ -436,6 +451,15 @@ private fun ModellBalken(wert: Double, kurs: Double, farbe: androidx.compose.ui.
     }
 }
 
+// Hinweis unter Einordnung und Median, solange Zusatzdaten der Modelle fehlen
+@Composable
+private fun VorlaeufigHinweis(stand: ModellStand) {
+    if (stand.vorlaeufig) Text(
+        bm090Text("vorlaeufig.satz"), style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.warn,
+        modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp),
+    )
+}
+
 // Balken der Spanne: Linie vom kleinsten bis zum groessten Modellwert, darauf die mittlere Hälfte als Band, der Median als Strich
 // (Name darueber) und der Kurs als Strich (Name darunter).
 @Composable
@@ -574,6 +598,8 @@ internal class ModellStand(
     val lage: ModellLage, val ergebnisse: List<Bewertungsmodelle.Ergebnis>, val gesamt: Bewertungsmodelle.Gesamt?,
     val waage: BullBear.Waage?, val abschluesse: List<Qualitaet.Jahr>,
     val erweitert: Bewertungsmodelle085.Stand,
+    // Zusatzdaten fehlen noch (ModellDaten.vorlaeufig)
+    val vorlaeufig: Boolean = false,
 ) {
     // Streuung und "Uneinheitlich" aus denselben Werten wie Median und Spanne (Bewertungsmodelle085.auswerten), auch im Bericht
     val streuFaktor: Double? by lazy {
@@ -612,46 +638,96 @@ private suspend fun secBasenFuer(state: AppState, symbol: String, quote: Quote?,
 // [0.90] Die eine Stelle, die die Zusatzdaten der Modelle laedt: Seite, Bericht (Dossier) und Finder rufen sie auf, damit alle dieselbe Eingabe rechnen
 // (Zinsen, Kurse, SEC-Stichtage und Dividenden gleichzeitig; haengt eine Quelle, rechnen die Modelle nach zwanzig Sekunden ohne sie).
 // schlank: ohne Baender der Geschichte und ohne SEC-Stichtage (Finder-Liste: hunderte Werte, kein schwerer Abruf je Wert; ihr Median folgt dann den Jahresabschluessen)
-internal suspend fun modellDatenLaden(state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile, j: List<Qualitaet.Jahr>, schlank: Boolean = false): ModellDaten {
-    val gespeichert = if (schlank) null else ModellRohSpeicher.holen(symbol) as? ModellRoh
-    val (quad, baender) = if (gespeichert != null) Quad(gespeichert.zins, gespeichert.kurse, gespeichert.sec, gespeichert.div) to gespeichert.baender else kotlinx.coroutines.coroutineScope {
-        // Baender der eigenen Geschichte: dieselbe Funktion wie die Karte im Blatt Finanzen (spannenLaden), damit Modell und Seite einen Median nennen
-        val bj = async<Map<Historie078.Art, Historie078.Spanne>> {
-            if (schlank) SpannenSpeicher.holen(symbol).orEmpty() else kotlinx.coroutines.withTimeoutOrNull(90_000L) {
-                val q = quote ?: return@withTimeoutOrNull null
-                ohneAbbruch { spannenLaden(state, symbol, q, p, state.settingsFlow.value.secKontakt, j) }.getOrNull()
-            }?.associate { it.art to it.spanne }.orEmpty().also { SpannenSpeicher.merken(symbol, it) }
-        }
-        val z = async { kotlinx.coroutines.withTimeoutOrNull(20_000L) { ohneAbbruch { state.sichererZinsFuer(quote?.nativeCurrency.orEmpty()) }.getOrNull() } }
-        val k0 = async { kotlinx.coroutines.withTimeoutOrNull(20_000L) { ohneAbbruch { state.kurseNativ(symbol) }.getOrNull().orEmpty() }.orEmpty() }
-        val s = async { if (schlank) null else kotlinx.coroutines.withTimeoutOrNull(60_000L) { ohneAbbruch { secBasenFuer(state, symbol, quote, p, j) }.getOrNull() } }
-        // [0.90] Die SEC-Stichtage reichen bis 2009 zurueck, die Tageskurse (kurseNativ) nur sechs Jahre: EV/EBIT, EV/FCF und P/FFO bekamen damit nur Stichtage der
-        // letzten sechs Jahre, bei Exxon (Verlustjahr 2020) 5,75 Jahre, und galten als zu kurz (Nebenwert). Mit SEC-Reihe gilt die ganze Kursreihe (dieselbe wie im Band der Seite).
-        val k = async {
-            val kurz = k0.await()
-            if (s.await() == null) kurz
-            else kotlinx.coroutines.withTimeoutOrNull(20_000L) { ohneAbbruch { state.gesamtHistorie(symbol) }.getOrNull().orEmpty() }?.takeIf { it.size > kurz.size } ?: kurz
-        }
-        // Ex-Tage der Dividenden (ganze Historie): Kalenderjahre in Folge fuer Weiss und die Summe der letzten zwoelf Monate
-        val d = async {
-            if (p.dividendYield <= 0.0 && p.dividendRate <= 0.0) null else kotlinx.coroutines.withTimeoutOrNull(20_000L) {
-                ohneAbbruch { state.market.gesamtDividendenNativ(symbol, "1mo") }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { l ->
-                    val jetzt = System.currentTimeMillis()
-                    Triple(
-                        app.tryfolio.engine.Bewertungsmodelle090Paket4.jahreInFolge(l.map { it.exDate }, jetzt),
-                        l.filter { it.exDate > jetzt - 365L * 86_400_000L && it.exDate <= jetzt }.sumOf { it.amount }.takeIf { it > 0.0 },
-                        app.tryfolio.engine.Analysis.dividends(l).growth,
-                    )
-                }
-            }
-        }
-        Quad(z.await(), k.await(), s.await(), d.await()) to bj.await()
-    }
-    val (zins, kurse, sec, div) = quad
-    if (!schlank && gespeichert == null) ModellRohSpeicher.merken(symbol, ModellRoh(zins, kurse, sec, div, baender))
+// neu: ein vorlaeufiger Stand im Speicher gilt nicht, die Quellen werden noch einmal gefragt (Nachladen der offenen Seite)
+internal suspend fun modellDatenLaden(
+    state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile, j: List<Qualitaet.Jahr>, schlank: Boolean = false, neu: Boolean = false,
+): ModellDaten {
+    val roh = if (schlank) modellRohLaden(state, symbol, quote, p, j, schlank = true)
+    else (ModellRohSpeicher.holen(symbol) as? ModellRoh)?.takeIf { it.vollstaendig || !neu } ?: modellRohGemeinsam(state, symbol, quote, p, j)
+    return modellDatenAus(state, symbol, p, j, roh, vereinfacht = schlank && roh.baender.isEmpty())
+}
+
+// Der letzte vollstaendige Stand des Werts (hoechstens einen Tag alt), ohne Abruf der Quellen; null ohne ihn
+internal suspend fun modellDatenVomLetztenStand(state: AppState, symbol: String, p: MarketApi.Profile, j: List<Qualitaet.Jahr>): ModellDaten? =
+    ModellRohSpeicher.letzterVoller(symbol)?.let { modellDatenAus(state, symbol, p, j, it, vereinfacht = false) }
+
+private suspend fun modellDatenAus(state: AppState, symbol: String, p: MarketApi.Profile, j: List<Qualitaet.Jahr>, roh: ModellRoh, vereinfacht: Boolean): ModellDaten {
     val aktien = p.mehr.aktien.takeIf { it > 0 } ?: j.lastOrNull()?.aktien
     val splits = if (GewinnSchnitt.splitVerdacht(j, aktien)) ohneAbbruch { state.market.splits(symbol) }.getOrNull().orEmpty() else emptyList()
-    return ModellDaten(null, kurse, splits, zins, state.erpWahl(), state.residualBleibt(), state.bazinZiel(), sec.orEmpty(), sec != null, state.sbcModus(), div?.first, div?.second, div?.third, baender, vereinfacht = schlank && baender.isEmpty())
+    return ModellDaten(
+        null, roh.kurse, splits, roh.zins, state.erpWahl(), state.residualBleibt(), state.bazinZiel(), roh.sec.orEmpty(), roh.sec != null, state.sbcModus(),
+        roh.div?.first, roh.div?.second, roh.div?.third, roh.baender, vereinfacht = vereinfacht, vorlaeufig = !roh.vollstaendig,
+    )
+}
+
+// Ein voller Abruf je Wert: Seite, Dossier und Nachladen warten auf denselben. Er laeuft im Bereich der App weiter, auch wenn die Seite vorher
+// verlassen wird; sonst begaennen die vielen Anfragen an die SEC beim naechsten Oeffnen von vorn.
+private val modellFlug = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<ModellRoh>>()
+
+private suspend fun modellRohGemeinsam(state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile, j: List<Qualitaet.Jahr>): ModellRoh {
+    val neu = state.imAppBereich {
+        try {
+            val geladen = modellRohLaden(state, symbol, quote, p, j, schlank = false)
+            // Fiel eine Quelle aus, gilt der letzte vollstaendige Stand weiter, statt dass Modelle verschwinden
+            (if (geladen.vollstaendig) geladen else ModellRohSpeicher.letzterVoller(symbol) ?: geladen).also {
+                if (it === geladen) ModellRohSpeicher.merken(symbol, it)
+            }
+        } finally { modellFlug.remove(symbol) }
+    }
+    val laufend = modellFlug.putIfAbsent(symbol, neu)
+    if (laufend == null) neu.start() else neu.cancel()
+    return (laufend ?: neu).await()
+}
+
+private suspend fun modellRohLaden(
+    state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile, j: List<Qualitaet.Jahr>, schlank: Boolean,
+): ModellRoh = kotlinx.coroutines.coroutineScope {
+    // Baender der eigenen Geschichte: dieselbe Funktion wie die Karte im Blatt Finanzen (spannenLaden), damit Modell und Seite einen Median nennen
+    val bj = async<Map<Historie078.Art, Historie078.Spanne>> {
+        if (schlank) SpannenSpeicher.holen(symbol).orEmpty() else kotlinx.coroutines.withTimeoutOrNull(90_000L) {
+            val q = quote ?: return@withTimeoutOrNull null
+            ohneAbbruch { spannenLaden(state, symbol, q, p, state.settingsFlow.value.secKontakt, j) }.getOrNull()
+        }.also { if (it == null) SpannenAusfall.melden(symbol, true) }?.associate { it.art to it.spanne }.orEmpty()
+    }
+    val z = async { kotlinx.coroutines.withTimeoutOrNull(20_000L) { ohneAbbruch { state.sichererZinsFuer(quote?.nativeCurrency.orEmpty()) }.getOrNull() } }
+    val k0 = async { kotlinx.coroutines.withTimeoutOrNull(20_000L) { ohneAbbruch { state.kurseNativ(symbol) }.getOrNull().orEmpty() }.orEmpty() }
+    // Antwort der SEC-Stichtage; false, wenn die Zeitgrenze griff
+    var secFertig = schlank
+    val s = async {
+        if (schlank) null else kotlinx.coroutines.withTimeoutOrNull(90_000L) { ohneAbbruch { secBasenFuer(state, symbol, quote, p, j) }.getOrNull().also { secFertig = true } }
+    }
+    // [0.90] Die SEC-Stichtage reichen bis 2009 zurueck, die Tageskurse (kurseNativ) nur sechs Jahre: EV/EBIT, EV/FCF und P/FFO bekamen damit nur Stichtage der
+    // letzten sechs Jahre, bei Exxon (Verlustjahr 2020) 5,75 Jahre, und galten als zu kurz (Nebenwert). Mit SEC-Reihe gilt die ganze Kursreihe (dieselbe wie im Band der Seite).
+    val k = async {
+        val kurz = k0.await()
+        if (s.await() == null) kurz
+        else kotlinx.coroutines.withTimeoutOrNull(20_000L) { ohneAbbruch { state.gesamtHistorie(symbol) }.getOrNull().orEmpty() }?.takeIf { it.size > kurz.size } ?: kurz
+    }
+    // Ex-Tage der Dividenden (ganze Historie): Kalenderjahre in Folge fuer Weiss und die Summe der letzten zwoelf Monate
+    val d = async {
+        if (p.dividendYield <= 0.0 && p.dividendRate <= 0.0) null else kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+            ohneAbbruch { state.market.gesamtDividendenNativ(symbol, "1mo") }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { l ->
+                val jetzt = System.currentTimeMillis()
+                Triple(
+                    app.tryfolio.engine.Bewertungsmodelle090Paket4.jahreInFolge(l.map { it.exDate }, jetzt),
+                    l.filter { it.exDate > jetzt - 365L * 86_400_000L && it.exDate <= jetzt }.sumOf { it.amount }.takeIf { it > 0.0 },
+                    app.tryfolio.engine.Analysis.dividends(l).growth,
+                )
+            }
+        }
+    }
+    val (zins, kurse, sec, div) = Quad(z.await(), k.await(), s.await(), d.await())
+    val baender = bj.await()
+    val fehlt = app.tryfolio.engine.Modelldatenlage.ausgefallen(
+        zinsAusgefallen = zins == null,
+        kurseLeer = kurse.isEmpty(),
+        geschichteAusgefallen = schlank || SpannenAusfall.war(symbol),
+        secAusgefallen = schlank || !secFertig || (sec == null && app.tryfolio.market.Historie078Abruf.secAusgefallen(symbol)),
+        dividendenAusgefallen = div == null && (p.dividendYield > 0.0 || p.dividendRate > 0.0),
+    )
+    // Ein Stand mit ausgefallener Geschichte ersetzt keine guten Baender
+    if (!schlank && (fehlt.isEmpty() || SpannenSpeicher.holen(symbol) == null)) SpannenSpeicher.merken(symbol, baender)
+    ModellRoh(zins, kurse, sec, div, baender, vollstaendig = fehlt.isEmpty())
 }
 
 @Composable
@@ -660,7 +736,20 @@ internal fun rememberModellStand(
 ): ModellStand? {
     val p = profile ?: return null
     var jahre by gemerkt<List<Qualitaet.Jahr>?>(merker, "kz/jahre") { null }
-    LaunchedEffect(symbol) { if (jahre == null) jahre = state.jahresabschluesse(symbol) }
+    var keineAbschluesse by gemerkt(merker, "mod/keineAbschluesse") { false }
+    // Antwortet die Quelle nicht, ist das keine leere Liste: noch einmal versuchen, sonst blieben die Modelle bis zum Verlassen der Seite weg
+    LaunchedEffect(symbol) {
+        for (pause in longArrayOf(0L) + Modelldatenlage.ABSCHLUESSE_MS) {
+            if (!jahre.isNullOrEmpty()) break
+            kotlinx.coroutines.delay(pause)
+            val antwort = ohneAbbruch { state.jahresabschluesseOderNull(symbol) }.getOrNull()
+            if (antwort != null) {
+                if (jahre.isNullOrEmpty()) jahre = antwort
+                keineAbschluesse = antwort.isEmpty()
+                break
+            }
+        }
+    }
     var daten by gemerkt<ModellDaten?>(merker, "mod/daten") { null }
     var stabil by gemerkt(merker, "mod/stabil") { false }
     val bereit = rememberModelleStabil(merker, symbol)
@@ -670,8 +759,9 @@ internal fun rememberModellStand(
     val damodaranFrist = rememberFristAbgelaufen("damodaran" to symbol, 3_000L)
     val seitenStart = remember(symbol) { System.currentTimeMillis() }
     val j = jahre
+    LaunchedEffect(symbol, keineAbschluesse) { if (keineAbschluesse) stabil = true }
     LaunchedEffect(symbol, j) {
-        if (j == null || daten != null) return@LaunchedEffect
+        if (j.isNullOrEmpty() || daten != null) return@LaunchedEffect
         // [0.81] Signale oben und Abschnitt unten rufen diese Funktion beide auf: geladen wird einmal je Seite (im Bereich der Seite)
         // [0.90] Zwei Stufen (erst ohne Baender und SEC-Stichtage, dann mit ihnen, kalt bis zu einer Minute). Die Seite zeigt den vollen Stand, sobald er da ist, hoechstens
         // MODELL_FRIST_MS lang; danach den ersten, und trifft der volle Stand spaeter ein, wird die Anzeige genau einmal auf ihn aktualisiert (danach stabil). Liegt er schon im Speicher
@@ -682,19 +772,22 @@ internal fun rememberModellStand(
                 stabil = true
             } else {
                 val start = seitenStart
-                daten = modellDatenLaden(state, symbol, quote, p, j, schlank = true)
+                val letzter = modellDatenVomLetztenStand(state, symbol, p, j)
+                daten = letzter ?: modellDatenLaden(state, symbol, quote, p, j, schlank = true)
+                if (letzter != null) stabil = true
                 kotlinx.coroutines.coroutineScope {
-                    val voll = async { modellDatenLaden(state, symbol, quote, p, j) }
+                    val voll = async { ohneAbbruch { modellDatenLaden(state, symbol, quote, p, j) }.getOrNull() }
                     val rest = (MODELL_FRIST_MS - (System.currentTimeMillis() - start)).coerceAtLeast(0L)
-                    val frueh = kotlinx.coroutines.withTimeoutOrNull(rest) { voll.await() }
-                    if (frueh != null) daten = frueh
+                    kotlinx.coroutines.withTimeoutOrNull(rest) { voll.await() }?.let { daten = it }
                     stabil = true
-                    if (frueh == null) {
-                        // Der eine spaete Wechsel auf den vollen Stand: entweder die eigene zweite Stufe wird fertig oder das Dossier hat den Speicher gefuellt
-                        while (!voll.isCompleted && !ModellRohSpeicher.liegtVor(symbol)) kotlinx.coroutines.delay(500)
-                        if (voll.isCompleted) daten = runCatching { voll.await() }.getOrNull() ?: daten
-                        else { voll.cancel(); daten = modellDatenLaden(state, symbol, quote, p, j) }
-                    }
+                    // Der spaete Wechsel auf den vollen Stand; bis dahin ist die Anzeige als vorlaeufig gekennzeichnet
+                    voll.await()?.let { daten = it }
+                }
+                // Fiel eine Quelle aus, fragt die offene Seite sie mit wachsenden Pausen noch einmal
+                for (pause in Modelldatenlage.NACHLADEN_MS) {
+                    if (daten?.vorlaeufig != true) break
+                    kotlinx.coroutines.delay(pause)
+                    ohneAbbruch { modellDatenLaden(state, symbol, quote, p, j, neu = true) }.getOrNull()?.let { daten = it }
                 }
             }
         }
@@ -716,7 +809,7 @@ internal fun rememberModellStand(
         val l = modellEingabe(p, quote, abschluesse, seite, risikofrei, d, brancheKgv, laenderPraemie)
         // Eine Quelle fuer Modellmenge, Median und Urteil: dieselbe Funktion wie im Bericht und im Finder
         val aus = Bewertungsmodelle085.auswerten(l.eingabe, waage?.wert, kennzahlenFehlen(p, quote))
-        ModellStand(l, aus.basis, aus.gesamt, waage, abschluesse, aus.erweitert)
+        ModellStand(l, aus.basis, aus.gesamt, waage, abschluesse, aus.erweitert, vorlaeufig = d.vorlaeufig)
     }
     val stand = if (merker != null) merker.gerechnet("mod/stand", eingaben, rechne) else remember(*eingaben.toTypedArray()) { rechne() }
     val gesamt = stand.gesamt
@@ -767,6 +860,7 @@ internal fun BewertungModelleAnzeige(
         FirmaAbschnitt(
             bmText("titel"), KernZeile(listOf(KernTeil(if (zuWenig) bm090Text("zuwenig.kern") else bmText("ohneGesamt.kern"))), KernTeil(bmText("keineBeratung"))), bmText("info"), firmaOffen(merker, "modelle"), titelGross = true,
         ) {
+            VorlaeufigHinweis(stand)
             val kurzeZeilen = kurzeReihen(stand)
             // [0.90] Zu wenige zaehlende Modelle: der Satz nennt die Zahl, die Mindestzahl und, wenn kurze Reihen der Grund sind, diesen
             Text(
@@ -855,6 +949,7 @@ internal fun BewertungModelleAnzeige(
     var grenzenBlatt by remember(symbol) { mutableStateOf(false) }
     val de = I18n.lang == Lang.DE
     FirmaAbschnitt(bmText("titel"), kern, bmText("info"), firmaOffen(merker, "modelle"), titelGross = true) {
+        VorlaeufigHinweis(stand)
         // Einstufung: ein Tipp erklaert die Regeln mit ihren Schwellen und der Waage
         gesamt.einstufung?.let { st ->
             InfoWertZeile(
