@@ -1,5 +1,6 @@
 package app.tryfolio.data
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.math.roundToInt
 
@@ -7,78 +8,78 @@ import kotlin.math.roundToInt
 // das Widget nur noch Texte setzt. Mit App-Sperre steht nur hinweis da, keine Betraege.
 @Serializable
 data class WidgetDaten(
-    val stand: String = "",
-    val titelDepot: String = "",
-    val titelWerte: String = "",
+    @SerialName("stand") val stand: String = "",
+    @SerialName("titelDepot") val titelDepot: String = "",
+    @SerialName("titelWerte") val titelWerte: String = "",
     // Text, der anstelle der Werte erscheint.
-    val hinweis: String = "",
+    @SerialName("hinweis") val hinweis: String = "",
     // App-Sperre eingeschaltet: alle Widgets zeigen nur ein Schloss und hinweis.
-    val gesperrt: Boolean = false,
-    val depotWert: String = "",
+    @SerialName("gesperrt") val gesperrt: Boolean = false,
+    @SerialName("depotWert") val depotWert: String = "",
     // Dieselbe Summe ohne Nachkommastellen, fuer schmale Widgets (der grosse Betrag wird nie verkleinert)
-    val depotWertKurz: String = "",
-    val depotAenderung: String = "",
-    val depotHoch: Boolean = true,
-    val werte: List<WidgetWert> = emptyList(),
+    @SerialName("depotWertKurz") val depotWertKurz: String = "",
+    @SerialName("depotAenderung") val depotAenderung: String = "",
+    @SerialName("depotHoch") val depotHoch: Boolean = true,
+    @SerialName("werte") val werte: List<WidgetWert> = emptyList(),
     // Tagesverlauf des Depots fuer die Kurslinie (ausgeduennt); leer, solange er fehlt.
-    val depotKurve: List<Double> = emptyList(),
+    @SerialName("depotKurve") val depotKurve: List<Double> = emptyList(),
     // Positionen im Depot, groesste zuerst: Quelle „Depot“ des Widgets „Werte“.
-    val titelBestand: String = "",
-    val bestand: List<WidgetWert> = emptyList(),
-    val bestandHinweis: String = "",
+    @SerialName("titelBestand") val titelBestand: String = "",
+    @SerialName("bestand") val bestand: List<WidgetWert> = emptyList(),
+    @SerialName("bestandHinweis") val bestandHinweis: String = "",
     // Einzelwerte je Symbol, mit Tagesverlauf; einzelStandard gilt fuer Widgets ohne eigene Wahl.
-    val einzel: Map<String, WidgetWert> = emptyMap(),
-    val einzelStandard: String = "",
+    @SerialName("einzel") val einzel: Map<String, WidgetWert> = emptyMap(),
+    @SerialName("einzelStandard") val einzelStandard: String = "",
     // Gewinner und Verlierer des Tages unter den Positionen.
-    val titelMover: String = "",
-    val gewinner: List<WidgetWert> = emptyList(),
-    val verlierer: List<WidgetWert> = emptyList(),
-    val moverHinweis: String = "",
+    @SerialName("titelMover") val titelMover: String = "",
+    @SerialName("gewinner") val gewinner: List<WidgetWert> = emptyList(),
+    @SerialName("verlierer") val verlierer: List<WidgetWert> = emptyList(),
+    @SerialName("moverHinweis") val moverHinweis: String = "",
     // Dividenden: erhalten im laufenden Jahr, erwartet in zwoelf Monaten, die naechsten Zahlungen.
-    val titelDividenden: String = "",
-    val divErhaltenText: String = "",
-    val divErhalten: String = "",
-    val divErwartetText: String = "",
-    val divErwartet: String = "",
-    val divNaechste: List<WidgetWert> = emptyList(),
-    val divHinweis: String = "",
+    @SerialName("titelDividenden") val titelDividenden: String = "",
+    @SerialName("divErhaltenText") val divErhaltenText: String = "",
+    @SerialName("divErhalten") val divErhalten: String = "",
+    @SerialName("divErwartetText") val divErwartetText: String = "",
+    @SerialName("divErwartet") val divErwartet: String = "",
+    @SerialName("divNaechste") val divNaechste: List<WidgetWert> = emptyList(),
+    @SerialName("divHinweis") val divHinweis: String = "",
     // Beschriftungen des Schnellzugriffs in der Reihenfolge von SCHNELL_ZIELE.
-    val schnell: List<String> = emptyList(),
+    @SerialName("schnell") val schnell: List<String> = emptyList(),
     // Seit 5.94: Beschriftung je Ziel aus SCHNELL_AUSWAHL, die Kacheln sind je Widget waehlbar.
-    val schnellNamen: Map<String, String> = emptyMap(),
+    @SerialName("schnellNamen") val schnellNamen: Map<String, String> = emptyMap(),
     // Wichtige Indizes, Gold und Bitcoin mit Tagesaenderung.
-    val titelMaerkte: String = "",
-    val maerkte: List<WidgetWert> = emptyList(),
+    @SerialName("titelMaerkte") val titelMaerkte: String = "",
+    @SerialName("maerkte") val maerkte: List<WidgetWert> = emptyList(),
     // Seit 5.4: Depot je Zeitraum (ZEIT_HEUTE, ZEIT_JAHR, ZEIT_KAUF) fuer das Depot-Widget.
-    val depotZeitraeume: Map<String, WidgetZeitraum> = emptyMap(),
+    @SerialName("depotZeitraeume") val depotZeitraeume: Map<String, WidgetZeitraum> = emptyMap(),
     // Werte fuer Widgets mit eigener Liste, je Symbol.
-    val listenWerte: Map<String, WidgetWert> = emptyMap(),
+    @SerialName("listenWerte") val listenWerte: Map<String, WidgetWert> = emptyMap(),
     // Stimmungsbarometer je Schluessel (STIMMUNG_AKTIEN, STIMMUNG_KRYPTO, seit 5.95 STIMMUNG_GESAMT).
-    val titelStimmung: String = "",
-    val stimmung: Map<String, WidgetStimmung> = emptyMap(),
+    @SerialName("titelStimmung") val titelStimmung: String = "",
+    @SerialName("stimmung") val stimmung: Map<String, WidgetStimmung> = emptyMap(),
     // Schlagzeilen zu den Positionen, neueste zuerst.
-    val titelNews: String = "",
-    val news: List<WidgetNachricht> = emptyList(),
-    val newsHinweis: String = "",
+    @SerialName("titelNews") val titelNews: String = "",
+    @SerialName("news") val news: List<WidgetNachricht> = emptyList(),
+    @SerialName("newsHinweis") val newsHinweis: String = "",
     // Seit 5.94: die wichtigsten Schlagzeilen aller Quellen (wie der Reiter „Wichtigste“), neueste zuerst.
-    val titelNewsWichtig: String = "",
-    val newsWichtig: List<WidgetNachricht> = emptyList(),
-    val newsWichtigHinweis: String = "",
+    @SerialName("titelNewsWichtig") val titelNewsWichtig: String = "",
+    @SerialName("newsWichtig") val newsWichtig: List<WidgetNachricht> = emptyList(),
+    @SerialName("newsWichtigHinweis") val newsWichtigHinweis: String = "",
     // Seit 0.68: alle Schlagzeilen (NEWS_ALLE) und je eigenem Feed (newsFeed(kennung)), neueste zuerst, mit Titel je
     // Inhalt; newsListenLaedt, solange eine gewaehlte Liste noch fehlt, newsListenKeine bei leerer Liste.
-    val newsListen: Map<String, List<WidgetNachricht>> = emptyMap(),
-    val newsListenTitel: Map<String, String> = emptyMap(),
-    val newsListenLaedt: String = "",
-    val newsListenKeine: String = "",
+    @SerialName("newsListen") val newsListen: Map<String, List<WidgetNachricht>> = emptyMap(),
+    @SerialName("newsListenTitel") val newsListenTitel: Map<String, String> = emptyMap(),
+    @SerialName("newsListenLaedt") val newsListenLaedt: String = "",
+    @SerialName("newsListenKeine") val newsListenKeine: String = "",
     // Seit 0.68: Heatmaps je Auswahl (Schluessel heatmapSchluessel), Kacheln wie in der App; heatmapHinweis, solange eine fehlt.
-    val heatmaps: Map<String, WidgetHeatmap> = emptyMap(),
-    val heatmapHinweis: String = "",
+    @SerialName("heatmaps") val heatmaps: Map<String, WidgetHeatmap> = emptyMap(),
+    @SerialName("heatmapHinweis") val heatmapHinweis: String = "",
     // Seit 0.69: Werte fuer das Widget „Globus“ je Einfaerbung (GlobusModus.name), darin je Land (alpha-3) der Wert in Prozent.
-    val globus: Map<String, Map<String, Double>> = emptyMap(),
-    val globusTitel: Map<String, String> = emptyMap(),
+    @SerialName("globus") val globus: Map<String, Map<String, Double>> = emptyMap(),
+    @SerialName("globusTitel") val globusTitel: Map<String, String> = emptyMap(),
     // Seit 0.73: Karten der Kategorie-Widgets je Art (WidgetKarten.ARTEN), fertig formatiert wie alles andere.
-    val karten: Map<String, WidgetKarte> = emptyMap(),
-    val kartenHinweis: String = "",
+    @SerialName("karten") val karten: Map<String, WidgetKarte> = emptyMap(),
+    @SerialName("kartenHinweis") val kartenHinweis: String = "",
 ) {
     companion object {
         // Ziele der Knoepfe im Schnellzugriff (Routen der App).
@@ -134,53 +135,53 @@ data class WidgetDaten(
 // Depot in einem Zeitraum: Aenderung als Betrag (leer bei ausgeblendeten Betraegen) und in Prozent, dazu der Verlauf.
 @Serializable
 data class WidgetZeitraum(
-    val titel: String,
-    val betrag: String,
-    val prozent: String,
-    val hoch: Boolean,
-    val kurve: List<Double> = emptyList(),
+    @SerialName("titel") val titel: String,
+    @SerialName("betrag") val betrag: String,
+    @SerialName("prozent") val prozent: String,
+    @SerialName("hoch") val hoch: Boolean,
+    @SerialName("kurve") val kurve: List<Double> = emptyList(),
 )
 
 // Stimmungsbarometer: Wert 0 bis 100, Stufe als Text und als Nummer 0 (extreme Angst) bis 4 (extreme Gier).
 @Serializable
-data class WidgetStimmung(val titel: String, val wert: Int, val stufe: String, val stufeNr: Int, val quelle: String = "")
+data class WidgetStimmung(@SerialName("titel") val titel: String, @SerialName("wert") val wert: Int, @SerialName("stufe") val stufe: String, @SerialName("stufeNr") val stufeNr: Int, @SerialName("quelle") val quelle: String = "")
 
 // Schlagzeile im News-Widget; zeile nennt Wert und Alter, ziel oeffnet den Wert.
 @Serializable
-data class WidgetNachricht(val titel: String, val zeile: String, val ziel: String)
+data class WidgetNachricht(@SerialName("titel") val titel: String, @SerialName("zeile") val zeile: String, @SerialName("ziel") val ziel: String)
 
 // Heatmap im Widget (0.68): Titel, Kacheln in der Reihenfolge der App, voll = Aenderung fuer volle Farbe, ziel oeffnet
 // die Heatmap mit derselben Auswahl; hinweis steht da, wenn keine Kachel da ist.
 @Serializable
-data class WidgetHeatmap(val titel: String, val kacheln: List<WidgetKachel>, val voll: Double, val ziel: String = "", val hinweis: String = "")
+data class WidgetHeatmap(@SerialName("titel") val titel: String, @SerialName("kacheln") val kacheln: List<WidgetKachel>, @SerialName("voll") val voll: Double, @SerialName("ziel") val ziel: String = "", @SerialName("hinweis") val hinweis: String = "")
 
 // Kachel der Heatmap: Kuerzel, Anteil an der Flaeche, Aenderung in Prozent (null ohne Kurs), fertig formatiert mit zwei
 // und mit einer Nachkommastelle.
 @Serializable
-data class WidgetKachel(val kuerzel: String, val gewicht: Double, val aenderung: Double? = null, val prozent: String = "", val prozentKurz: String = "")
+data class WidgetKachel(@SerialName("kuerzel") val kuerzel: String, @SerialName("gewicht") val gewicht: Double, @SerialName("aenderung") val aenderung: Double? = null, @SerialName("prozent") val prozent: String = "", @SerialName("prozentKurz") val prozentKurz: String = "")
 
 // Karte eines Kategorie-Widgets (0.73): Titel, Zeilen in der Reihenfolge ihrer Wichtigkeit, Hinweis bei leerer Karte,
 // Stand der Daten (Zeit der Rechnung) und die Seite, die ein Tipp oeffnet. Welche Zeilen in welcher Groesse stehen,
 // entscheidet WidgetKarten.zuschneiden.
 @Serializable
 data class WidgetKarte(
-    val titel: String,
-    val zeilen: List<WidgetZeile> = emptyList(),
-    val hinweis: String = "",
-    val stand: String = "",
-    val ziel: String = "",
+    @SerialName("titel") val titel: String,
+    @SerialName("zeilen") val zeilen: List<WidgetZeile> = emptyList(),
+    @SerialName("hinweis") val hinweis: String = "",
+    @SerialName("stand") val stand: String = "",
+    @SerialName("ziel") val ziel: String = "",
     // Zeitpunkt der Rechnung in ms; 0, wenn die Karte noch nie gerechnet wurde.
-    val am: Long = 0L,
+    @SerialName("am") val am: Long = 0L,
     // Seit 0.77: die Hauptaussage gross unter dem Titel (Zahl oder Stufe), mit Farbe (Ton) und kleiner Zeile darunter, dazu
     // eine kleine Grafik (Tacho, Ampelreihe, Balken, Kurve) zwischen Hauptaussage und Zeilen.
-    val haupt: String = "",
-    val hauptTon: Int = WidgetGrafik.NEUTRAL,
-    val hauptUnter: String = "",
-    val grafik: WidgetGrafik? = null,
+    @SerialName("haupt") val haupt: String = "",
+    @SerialName("hauptTon") val hauptTon: Int = WidgetGrafik.NEUTRAL,
+    @SerialName("hauptUnter") val hauptUnter: String = "",
+    @SerialName("grafik") val grafik: WidgetGrafik? = null,
     // Seit 0.78: die Zeilen sind sortiert und die Karte zeigt, soweit der Platz reicht, je zur Haelfte den Anfang und das Ende.
-    val ausgewogen: Boolean = false,
+    @SerialName("ausgewogen") val ausgewogen: Boolean = false,
     // Sprache, in der die Karte gerechnet wurde (Lang.name); nach einem Sprachwechsel wird sie neu gerechnet.
-    val sprache: String = "",
+    @SerialName("sprache") val sprache: String = "",
 )
 
 // Kleine Grafik eines Widgets. Ton je Abschnitt oder Punkt: NEUTRAL, GRUEN, GELB, ROT oder ein Grauton der Reihe 4 bis 9.
@@ -189,10 +190,10 @@ data class WidgetKarte(
 // KURVE: Linie ueber werte, ton gibt die Farbe an.
 @Serializable
 data class WidgetGrafik(
-    val art: String,
-    val werte: List<Double> = emptyList(),
-    val ton: List<Int> = emptyList(),
-    val marke: Double = 0.0,
+    @SerialName("art") val art: String,
+    @SerialName("werte") val werte: List<Double> = emptyList(),
+    @SerialName("ton") val ton: List<Int> = emptyList(),
+    @SerialName("marke") val marke: Double = 0.0,
 ) {
     companion object {
         const val TACHO = "tacho"
@@ -210,45 +211,45 @@ data class WidgetGrafik(
 // hoch faerbt den Wert wie Gewinn und Verlust; null laesst ihn in der Schriftfarbe.
 @Serializable
 data class WidgetZeile(
-    val text: String,
-    val wert: String = "",
-    val hoch: Boolean? = null,
-    val unter: String = "",
-    val ziel: String = "",
+    @SerialName("text") val text: String,
+    @SerialName("wert") val wert: String = "",
+    @SerialName("hoch") val hoch: Boolean? = null,
+    @SerialName("unter") val unter: String = "",
+    @SerialName("ziel") val ziel: String = "",
     // Faerbt die kleine Zeile darunter (etwa die Veraenderung einer Wahrscheinlichkeit).
-    val unterHoch: Boolean? = null,
+    @SerialName("unterHoch") val unterHoch: Boolean? = null,
     // Vom Zuschnitt gesetzt: der Wert steht in der kleinen Zeile, weil er neben dem Text nicht passt.
-    val gestapelt: Boolean = false,
+    @SerialName("gestapelt") val gestapelt: Boolean = false,
     // Seit 0.78: ein schmaler Balken unter der Zeile. Ein Wert (0 bis 1): Balken von links, gefaerbt wie der Wert (hoch).
     // Zwei Werte (je 0 bis 1): von der Mitte aus, links rot (der erste), rechts gruen (der zweite).
-    val balken: List<Double> = emptyList(),
+    @SerialName("balken") val balken: List<Double> = emptyList(),
     // Seit 0.77: der Text steht in einer Zeile; passt er nicht, faellt die Zeile weg, statt umzubrechen.
-    val einzeilig: Boolean = false,
+    @SerialName("einzeilig") val einzeilig: Boolean = false,
     // Seit 0.77: kuerzerer Text (etwa das Kuerzel), wenn text in einer Zeile nicht passt; ohne ihn faellt die Zeile weg.
-    val ersatz: String = "",
+    @SerialName("ersatz") val ersatz: String = "",
     // Seit 0.77: der Text zeigt hoechstens so viele Zeilen und wird am Ende abgeschnitten, wenn er laenger ist; die Zeile faellt
     // deswegen nicht weg und der Wert rechts bleibt stehen (0: Zeilenzahl nach einzeilig).
-    val klemmen: Int = 0,
+    @SerialName("klemmen") val klemmen: Int = 0,
     // Seit 0.81: der Wert steht in Gelb (Warnstufe), wo hoch nur gruen und rot kennt.
-    val gelb: Boolean = false,
+    @SerialName("gelb") val gelb: Boolean = false,
 )
 
 // Eine Zeile oder ein Einzelwert. ziel ist die Seite beim Antippen (WidgetZiel), kurve der Tagesverlauf (nur bei
 // Einzelwerten).
 @Serializable
 data class WidgetWert(
-    val name: String,
-    val kurs: String,
-    val aenderung: String,
-    val hoch: Boolean,
-    val ziel: String = "",
-    val kurve: List<Double> = emptyList(),
+    @SerialName("name") val name: String,
+    @SerialName("kurs") val kurs: String,
+    @SerialName("aenderung") val aenderung: String,
+    @SerialName("hoch") val hoch: Boolean,
+    @SerialName("ziel") val ziel: String = "",
+    @SerialName("kurve") val kurve: List<Double> = emptyList(),
     // Seit 5.4: Tagesaenderung als Betrag (fuer „Betrag statt Prozent“) und als Zahl (zum Sortieren).
-    val betrag: String = "",
-    val pct: Double = 0.0,
+    @SerialName("betrag") val betrag: String = "",
+    @SerialName("pct") val pct: Double = 0.0,
     // Seit 0.88: Boersenwert in kurzer Form und Marke der Sitzung (Vorboerse, Nachboerse, Nachtkurs) fuer die Werte-Widgets.
-    val boersenwert: String = "",
-    val marke: String = "",
+    @SerialName("boersenwert") val boersenwert: String = "",
+    @SerialName("marke") val marke: String = "",
 )
 
 // Wohin ein Tipp auf ein Widget fuehrt: nur diese Ziele nimmt die App von aussen an.

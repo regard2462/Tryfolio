@@ -1,5 +1,6 @@
 package app.tryfolio.engine
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -8,18 +9,18 @@ import kotlin.math.roundToLong
 
 // Eigene Kategorien mit Zielgewichten fuers Umschichten (wie Klassifizierungen in Portfolio Performance).
 @Serializable
-data class Kategorie(val id: String, val name: String, val ziel: Double)
+data class Kategorie(@SerialName("id") val id: String, @SerialName("name") val name: String, @SerialName("ziel") val ziel: Double)
 
 // Gespeicherter Stand auf dem Geraet: Kategorien, Zuordnung Positionsschluessel zu Kategorie, Zielgewichte je Position
 // in Prozent (beliebige Summe) und ob der Startvorschlag schon angelegt wurde.
 @Serializable
 data class KategorienStand(
-    val kategorien: List<Kategorie> = emptyList(),
-    val zuordnung: Map<String, String> = emptyMap(),
-    val positionsziele: Map<String, Double> = emptyMap(),
-    val vorgeschlagen: Boolean = false,
+    @SerialName("kategorien") val kategorien: List<Kategorie> = emptyList(),
+    @SerialName("zuordnung") val zuordnung: Map<String, String> = emptyMap(),
+    @SerialName("positionsziele") val positionsziele: Map<String, Double> = emptyMap(),
+    @SerialName("vorgeschlagen") val vorgeschlagen: Boolean = false,
     // Ob Kategorieziele selbst gesetzt wurden (sonst entsprechen sie dem Startvorschlag, also dem heutigen Stand)
-    val zieleGesetzt: Boolean = false,
+    @SerialName("zieleGesetzt") val zieleGesetzt: Boolean = false,
 )
 
 object Kategorien {

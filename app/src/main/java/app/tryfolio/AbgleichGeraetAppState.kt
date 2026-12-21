@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -42,7 +43,7 @@ suspend fun AppState.nutzerdatenSammeln(): Backup.Nutzerdaten {
 // Einstellungen in einer kleinen Datei; weicht die Kennzahl jetzt ab, ist seitdem etwas geaendert worden und die Zeit ist jetzt.
 // Beim allerersten Merken ist sie 0 (unbekannt, gilt als aelter als jede fremde Aenderung).
 @Serializable
-private data class EinstellungsStempel(val kennzahl: Int = 0, val am: Long = 0L)
+private data class EinstellungsStempel(@SerialName("kennzahl") val kennzahl: Int = 0, @SerialName("am") val am: Long = 0L)
 
 private val stempelSperre = Mutex()
 private val stempelJson = Json { ignoreUnknownKeys = true }

@@ -1,0 +1,2596 @@
+AppState$FirmaWdEintrag z: Long optional
+AppState$FirmaWdEintrag a: market.FirmaWikidata.Angaben? optional
+AppState$GlobusWiki titel: String
+AppState$GlobusWiki text: String
+AppState$GlobusWiki artikel: String
+AppState$GlobusWiki landTitel: String
+AppState$GlobusWiki landArtikel: String
+AppState$GlobusWikiSpeicher abgerufen: Long
+AppState$GlobusWikiSpeicher wiki: AppState.GlobusWiki
+EinstellungsStempel kennzahl: Int optional
+EinstellungsStempel am: Long optional
+FinderAlarm universum: String
+FinderAlarm vorlage: String
+FinderAlarm grenzen: ArrayList<Int>
+FinderAlarm bekannt: ArrayList?<String> optional
+FinderAlarm name: String? optional
+FinderAlarm filter: FinderFilterDaten? optional
+FinderAlarm screener: LinkedHashMap?<String,String> optional
+FinderFilterDaten branche: String? optional
+FinderFilterDaten land: String? optional
+FinderFilterDaten region: String? optional
+FinderFilterDaten groesse: String? optional
+FinderFilterDaten dividende: Double? optional
+FinderFilterDaten einordnung: String? optional
+FinderFilterDaten mindest: Double optional
+FinderFilterDaten solideBilanz: Boolean optional
+FinderFilterDaten ohneWarnung: Boolean optional
+FinderFilterDaten vorlage: String? optional
+FinderFilterDaten grenzen: ArrayList<FinderGrenzeDaten> optional
+FinderFilterDaten sortierung: String? optional
+FinderFilterDaten gewichte: LinkedHashMap<String,Double> optional
+FinderGrenzeDaten feld: String
+FinderGrenzeDaten min: Double? optional
+FinderGrenzeDaten max: Double? optional
+FinderGrenzeDaten anteil: Double? optional
+FinderGrenzeDaten spitze: Int optional
+FinderGrenzeDaten oben: Boolean optional
+FinderGrenzeDaten wahl: Boolean optional
+GespeicherterFilter id: String
+GespeicherterFilter name: String
+GespeicherterFilter universum: String optional
+GespeicherterFilter filter: FinderFilterDaten? optional
+GespeicherterFilter screener: LinkedHashMap?<String,String> optional
+GespeicherterFilter erstellt: Long optional
+NetzDatei werte: LinkedHashMap<String,NetzEintrag> optional
+NetzEintrag t: Long optional
+NetzEintrag j: String optional
+NetzEintrag v: Int optional
+NetzWikiEintrag z: Long optional
+NetzWikiEintrag p: market.NetzWiki.Profil? optional
+OrgInfoEintrag z: Long optional
+OrgInfoEintrag p: market.NetzWiki.Profil? optional
+data.Account cash: Double optional
+data.Account deposited: Double optional
+data.Account positions: ArrayList<data.Position> optional
+data.Account orders: ArrayList<data.Order> optional
+data.Account transactions: ArrayList<data.Transaction> optional
+data.Account history: ArrayList<data.Snapshot> optional
+data.Account watchlist: ArrayList<String> optional
+data.Account ersteListeName: String optional
+data.Account weitereListen: ArrayList<data.Watchliste> optional
+data.Account ersteListeGewichte: LinkedHashMap<String,Double> optional
+data.Account ersteListeHebel: ArrayList<data.Derivative> optional
+data.Account ersteListeId: String optional
+data.Account plans: ArrayList<data.SavingsPlan> optional
+data.Account createdAt: Long optional
+data.Account lastMaintainDay: Long optional
+data.Account letzterLauf: Long optional
+data.Account lastInterestDay: Long optional
+data.Account alerts: ArrayList<data.PriceAlert> optional
+data.Account tax: data.TaxState optional
+data.Account interestAccrued: Double optional
+data.Account withdrawn: Double optional
+data.Account watchMeta: LinkedHashMap<String,data.WatchMeta> optional
+data.Account transferredIn: Double optional
+data.Account wetten: ArrayList<data.Wette> optional
+data.Account notizen: LinkedHashMap<String,String> optional
+data.Account thesen: LinkedHashMap<String,data.These> optional
+data.Account depotRegeln: data.DepotRegeln optional
+data.Account theseZaehler: data.TheseZaehler optional
+data.Account einzahlplan: data.Einzahlplan? optional
+data.Account wiederanlage: LinkedHashMap<String,Boolean> optional
+data.Account herkunftWahl: LinkedHashMap<String,String> optional
+data.Account bindungen: ArrayList<data.Bindung> optional
+data.Account cfds: ArrayList<data.CfdPosition> optional
+data.Backup$DepotSicherung id: String
+data.Backup$DepotSicherung name: String
+data.Backup$DepotSicherung account: data.Account
+data.Backup$EigenerImport art: String
+data.Backup$EigenerImport id: String
+data.Backup$EigenerImport name: String optional
+data.Backup$EigenerImport kennung: String optional
+data.Backup$EigenerImport anzahl: Int optional
+data.Backup$EigenerImport zeitraum: String optional
+data.Backup$EigenerImport nutzlast: String optional
+data.Backup$Nutzerdaten finderAlarme: ArrayList<FinderAlarm> optional
+data.Backup$Nutzerdaten finderFilter: ArrayList<GespeicherterFilter> optional
+data.Backup$Nutzerdaten copyGefolgt: String optional
+data.Backup$Nutzerdaten copyGlocke: String optional
+data.Backup$Nutzerdaten eigeneImporte: ArrayList<data.Backup.EigenerImport> optional
+data.Backup$Payload app: String optional
+data.Backup$Payload format: Int optional
+data.Backup$Payload exportedAt: Long optional
+data.Backup$Payload exportedAtText: String optional
+data.Backup$Payload info: LinkedHashMap<String,String> optional
+data.Backup$Payload account: data.Account
+data.Backup$Payload settings: data.Backup.PortableSettings optional
+data.Backup$Payload companies: LinkedHashMap<String,data.CompanyInfo> optional
+data.Backup$Payload hauptName: String optional
+data.Backup$Payload weitereDepots: ArrayList<data.Backup.DepotSicherung> optional
+data.Backup$Payload nutzerdaten: data.Backup.Nutzerdaten optional
+data.Backup$Payload geraetId: String optional
+data.Backup$Payload geraetName: String optional
+data.Backup$Payload einstellungenAm: Long optional
+data.Backup$PortableSettings ownerName: String optional
+data.Backup$PortableSettings iban: String optional
+data.Backup$PortableSettings interestBps: Int optional
+data.Backup$PortableSettings interestAuto: Boolean optional
+data.Backup$PortableSettings spreadStockBps: Int optional
+data.Backup$PortableSettings spreadDerivativeBps: Int optional
+data.Backup$PortableSettings allowance: Double optional
+data.Backup$PortableSettings taxId: String optional
+data.Backup$PortableSettings metric: String optional
+data.Backup$PortableSettings language: String optional
+data.Backup$PortableSettings land: String optional
+data.Backup$PortableSettings steuerSatz: Double optional
+data.Backup$PortableSettings kategorien: String optional
+data.Backup$PortableSettings chartZeichnungen: String optional
+data.Backup$PortableSettings kostenbasis: String optional
+data.Backup$PortableSettings waehrung: String optional
+data.Backup$PortableSettings divWiederanlage: Boolean? optional
+data.Backup$PortableSettings newsFeeds: String optional
+data.BackupHuelle$Umschlag app: String optional
+data.BackupHuelle$Umschlag huelle: String optional
+data.BackupHuelle$Umschlag version: Int optional
+data.BackupHuelle$Umschlag kdf: String optional
+data.BackupHuelle$Umschlag runden: Int optional
+data.BackupHuelle$Umschlag salz: String optional
+data.BackupHuelle$Umschlag verfahren: String optional
+data.BackupHuelle$Umschlag nonce: String optional
+data.BackupHuelle$Umschlag chiffrat: String optional
+data.Bindung gruppe: String
+data.Bindung symbol: String
+data.Bindung betrag: Double optional
+data.Bindung fx: Double optional
+data.Bindung stueck: Double optional
+data.Bindung bis: Long optional
+data.Candle t: Long
+data.Candle open: Double
+data.Candle high: Double
+data.Candle low: Double
+data.Candle close: Double
+data.Candle volume: Double optional
+data.CfdPosition id: String
+data.CfdPosition symbol: String
+data.CfdPosition name: String
+data.CfdPosition art: String optional
+data.CfdPosition long: Boolean optional
+data.CfdPosition qty: Double
+data.CfdPosition openNative: Double
+data.CfdPosition ccy: String optional
+data.CfdPosition nominalOpen: Double optional
+data.CfdPosition sicherheit: Double optional
+data.CfdPosition satz: Double optional
+data.CfdPosition openedAt: Long optional
+data.CfdPosition finanzierung: Double optional
+data.CfdPosition finTag: Long optional
+data.CompanyInfo symbol: String
+data.CompanyInfo isin: String optional
+data.CompanyInfo logoUrl: String optional
+data.CompanyInfo website: String optional
+data.CompanyInfo descriptionDe: String optional
+data.CompanyInfo descriptionEn: String optional
+data.CompanyInfo fetchedAt: Long optional
+data.CompanyInfo missing: Boolean optional
+data.CompanyInfo articleDe: String optional
+data.CompanyInfo articleEn: String optional
+data.CompanyInfo standDe: Long optional
+data.CompanyInfo standEn: Long optional
+data.DepotRegeln maxPosition: Double optional
+data.DepotRegeln keineHebel: Boolean optional
+data.DepotRegeln minBargeld: Double optional
+data.DepotRegeln maxVerlustGeschaeft: Double optional
+data.DepotRegeln maxVerlustTag: Double optional
+data.DepotRegeln maxGeschaefteTag: Int optional
+data.DepotRegeln minChanceRisiko: Double optional
+data.DepotVerwaltung085$Eintrag id: String
+data.DepotVerwaltung085$Eintrag name: String
+data.DepotVerwaltung085$Eintrag erstelltAm: Long optional
+data.DepotVerwaltung085$Verzeichnis aktiv: String optional
+data.DepotVerwaltung085$Verzeichnis eintraege: ArrayList<data.DepotVerwaltung085.Eintrag> optional
+data.Derivative id: String
+data.Derivative underlying: String
+data.Derivative underlyingName: String
+data.Derivative kind: enum[KO_LONG|KO_SHORT|FACTOR_LONG|FACTOR_SHORT|CALL|PUT]
+data.Derivative strike: Double optional
+data.Derivative barrier: Double optional
+data.Derivative ratio: Double optional
+data.Derivative factor: Double optional
+data.Derivative expiry: Long optional
+data.Derivative vol: Double optional
+data.Derivative createdAt: Long optional
+data.Derivative factorPrice: Double optional
+data.Derivative factorRef: Double optional
+data.Derivative factorRefTag: Long optional
+data.Derivative knockedOutAt: Long optional
+data.Derivative restwert: Double optional
+data.Derivative ccy: String optional
+data.Derivative issuer: String optional
+data.Derivative nominalLeverage: Double optional
+data.Derivative verkauft: Boolean optional
+data.Derivative gruppe: String optional
+data.Derivative ivKontrakt: Boolean optional
+data.Derivative eigeneIsin: String optional
+data.Einzahlplan betrag: Double
+data.Einzahlplan tag: Int
+data.Einzahlplan pausiert: Boolean optional
+data.Einzahlplan letzterMonat: Int optional
+data.Einzahlplan erstellt: Long optional
+data.Einzahlplan ausfuehrungen: Int optional
+data.Einzahlplan summe: Double optional
+data.Instrument symbol: String
+data.Instrument name: String
+data.Instrument type: enum[STOCK|ETF|CRYPTO|INDEX|COMMODITY|CURRENCY|BOND] optional
+data.Instrument currency: String optional
+data.Instrument isin: String optional
+data.Instrument sector: String optional
+data.Instrument domain: String optional
+data.Lot qty: Double
+data.Lot price: Double
+data.Lot ts: Long
+data.Lot fee: Double optional
+data.Order id: String
+data.Order key: String
+data.Order name: String
+data.Order symbol: String
+data.Order side: enum[BUY|SELL]
+data.Order type: enum[MARKET|LIMIT|STOP|TRAILING_STOP]
+data.Order qty: Double
+data.Order limitPrice: Double optional
+data.Order status: enum[OPEN|FILLED|CANCELLED|REJECTED|EXPIRED] optional
+data.Order createdAt: Long optional
+data.Order executedAt: Long optional
+data.Order executedPrice: Double optional
+data.Order note: String optional
+data.Order derivative: data.Derivative? optional
+data.Order validity: enum[DAY|GTC] optional
+data.Order expiresAt: Long optional
+data.Order trailPct: Double optional
+data.Order trailRef: Double optional
+data.Order reason: String optional
+data.Order paar: String optional
+data.Order limitAnzeige: Double optional
+data.Order limitWaehrung: String optional
+data.Position key: String
+data.Position name: String
+data.Position symbol: String
+data.Position qty: Double
+data.Position avgPrice: Double
+data.Position openedAt: Long
+data.Position derivative: data.Derivative? optional
+data.Position importedAt: Long optional
+data.Position lots: ArrayList<data.Lot> optional
+data.Position art: String optional
+data.PriceAlert id: String
+data.PriceAlert symbol: String
+data.PriceAlert name: String
+data.PriceAlert target: Double
+data.PriceAlert above: Boolean
+data.PriceAlert createdAt: Long optional
+data.PriceAlert referencePrice: Double optional
+data.PriceAlert tagesProzent: Double optional
+data.PriceAlert gemeldetAm: Long optional
+data.PriceAlert art: String optional
+data.PriceAlert zustand: Int optional
+data.PriceAlert merk: String optional
+data.PriceAlert vorlaufTage: Int optional
+data.PriceAlert sigma: Double optional
+data.PriceAlert abkuehlMin: Int optional
+data.PriceAlert letzteMeldung: Long optional
+data.PriceAlert pausiert: Boolean optional
+data.PriceAlert zeitkritisch: Boolean optional
+data.PriceAlert ausgeloestAm: Long optional
+data.Quote symbol: String
+data.Quote name: String optional
+data.Quote price: Double optional
+data.Quote prevClose: Double optional
+data.Quote open: Double optional
+data.Quote dayHigh: Double optional
+data.Quote dayLow: Double optional
+data.Quote weekHigh52: Double optional
+data.Quote weekLow52: Double optional
+data.Quote marketCap: Double optional
+data.Quote peRatio: Double optional
+data.Quote volume: Double optional
+data.Quote avgVolume10: Double optional
+data.Quote currency: String optional
+data.Quote nativeCurrency: String optional
+data.Quote nativePrice: Double optional
+data.Quote exchange: String optional
+data.Quote marketState: String optional
+data.Quote updatedAt: Long optional
+data.Quote regularPrice: Double optional
+data.Quote schlussDavor: Double optional
+data.Quote marketTime: Long optional
+data.Quote secondaryExchange: String optional
+data.Quote eps: Double optional
+data.Quote dividendYield: Double optional
+data.Quote enterpriseValue: Double optional
+data.Quote targetPrice: Double optional
+data.Quote recommendation: String optional
+data.Quote analystCount: Int optional
+data.Quote revenue: Double optional
+data.Quote ebitda: Double optional
+data.Quote netIncome: Double optional
+data.Quote revenueGrowth: Double optional
+data.Quote earningsDate: Long optional
+data.Quote description: String optional
+data.Quote letzteSitzung: Boolean optional
+data.Quote overnightPrice: Double optional
+data.Quote overnightTime: Long optional
+data.Quote overnightBezug: Double optional
+data.Quote epsErwartet: Double optional
+data.SavingsPlan id: String
+data.SavingsPlan symbol: String
+data.SavingsPlan name: String
+data.SavingsPlan amount: Double
+data.SavingsPlan dayOfMonth: Int
+data.SavingsPlan lastRun: Long optional
+data.SavingsPlan createdAt: Long optional
+data.SavingsPlan interval: enum[WEEKLY|BIWEEKLY|MONTHLY|QUARTERLY] optional
+data.SavingsPlan paused: Boolean optional
+data.SavingsPlan invested: Double optional
+data.SavingsPlan executions: Int optional
+data.SavingsPlan lastFailed: Long optional
+data.SavingsPlan uhrzeit: Int optional
+data.Snapshot ts: Long
+data.Snapshot value: Double
+data.Snapshot securities: Double? optional
+data.Snapshot profit: Double? optional
+data.Sperre$Inhalt v: Int optional
+data.Sperre$Inhalt art: String
+data.Sperre$Inhalt salz: String
+data.Sperre$Inhalt runden: Int
+data.Sperre$Inhalt schluessel: String
+data.Sperre$Inhalt fehlversuche: Int optional
+data.Sperre$Inhalt wartenBis: Long optional
+data.TaxState year: Int optional
+data.TaxState allowanceUsed: Double optional
+data.TaxState lossPotStocks: Double optional
+data.TaxState lossPotGeneral: Double optional
+data.TaxState taxPaid: Double optional
+data.TaxState gainsStocks: Double optional
+data.TaxState gainsGeneral: Double optional
+data.TaxState taxedStocks: Double optional
+data.TaxState taxedGeneral: Double optional
+data.TaxState allowanceStocks: Double optional
+data.TaxState allowanceGeneral: Double optional
+data.TaxState privateGains: Double optional
+data.TaxState devisenGains: Double optional
+data.These ausstieg: String optional
+data.These obergrenze: Double optional
+data.These pruefAm: Long optional
+data.These seit: Long optional
+data.These gemeldetAm: Long optional
+data.These grund: String optional
+data.TheseZaehler kaeufe: Int optional
+data.TheseZaehler mitThese: Int optional
+data.TheseZaehler bestaetigt: Int optional
+data.TheseZaehler erwogen: Int optional
+data.TheseZaehler regelbrueche: Int optional
+data.Transaction id: String
+data.Transaction ts: Long
+data.Transaction type: enum[DEPOSIT|WITHDRAWAL|BUY|SELL|FEE|INTEREST|KNOCKOUT|EXPIRY|DIVIDEND|TAX|ALERT|PLAN|BET|SPLIT|CFD]
+data.Transaction title: String
+data.Transaction subtitle: String optional
+data.Transaction amount: Double optional
+data.Transaction qty: Double optional
+data.Transaction price: Double optional
+data.Transaction symbol: String optional
+data.Transaction tax: Double optional
+data.Transaction realized: Double optional
+data.Transaction note: String optional
+data.Transaction fee: Double optional
+data.Transaction key: String optional
+data.Transaction tag: String optional
+data.Transaction via: String optional
+data.Transaction extra: Double optional
+data.Transaction closedAt: Long optional
+data.Transaction derivative: data.Derivative? optional
+data.Transaction importedAt: Long optional
+data.WatchMeta addedAt: Long
+data.WatchMeta price: Double
+data.WatchMeta firstAddedAt: Long optional
+data.WatchMeta firstPrice: Double optional
+data.Watchliste name: String
+data.Watchliste symbole: ArrayList<String> optional
+data.Watchliste gewichte: LinkedHashMap<String,Double> optional
+data.Watchliste hebel: ArrayList<data.Derivative> optional
+data.Watchliste id: String optional
+data.Wette id: String
+data.Wette quelle: String
+data.Wette markt: String
+data.Wette ereignis: String
+data.Wette titel: String
+data.Wette frage: String
+data.Wette seite: Int
+data.Wette seitenName: String
+data.Wette anteile: Double
+data.Wette einstand: Double
+data.Wette kurs: Double
+data.Wette kursAm: Long
+data.Wette eroeffnet: Long
+data.Wette ende: Long optional
+data.Wette token: String optional
+data.Wette serie: String optional
+data.Wette bild: String optional
+data.Wette status: String optional
+data.Wette geschlossen: Long optional
+data.Wette erloes: Double optional
+data.WidgetDaten stand: String optional
+data.WidgetDaten titelDepot: String optional
+data.WidgetDaten titelWerte: String optional
+data.WidgetDaten hinweis: String optional
+data.WidgetDaten gesperrt: Boolean optional
+data.WidgetDaten depotWert: String optional
+data.WidgetDaten depotWertKurz: String optional
+data.WidgetDaten depotAenderung: String optional
+data.WidgetDaten depotHoch: Boolean optional
+data.WidgetDaten werte: ArrayList<data.WidgetWert> optional
+data.WidgetDaten depotKurve: ArrayList<Double> optional
+data.WidgetDaten titelBestand: String optional
+data.WidgetDaten bestand: ArrayList<data.WidgetWert> optional
+data.WidgetDaten bestandHinweis: String optional
+data.WidgetDaten einzel: LinkedHashMap<String,data.WidgetWert> optional
+data.WidgetDaten einzelStandard: String optional
+data.WidgetDaten titelMover: String optional
+data.WidgetDaten gewinner: ArrayList<data.WidgetWert> optional
+data.WidgetDaten verlierer: ArrayList<data.WidgetWert> optional
+data.WidgetDaten moverHinweis: String optional
+data.WidgetDaten titelDividenden: String optional
+data.WidgetDaten divErhaltenText: String optional
+data.WidgetDaten divErhalten: String optional
+data.WidgetDaten divErwartetText: String optional
+data.WidgetDaten divErwartet: String optional
+data.WidgetDaten divNaechste: ArrayList<data.WidgetWert> optional
+data.WidgetDaten divHinweis: String optional
+data.WidgetDaten schnell: ArrayList<String> optional
+data.WidgetDaten schnellNamen: LinkedHashMap<String,String> optional
+data.WidgetDaten titelMaerkte: String optional
+data.WidgetDaten maerkte: ArrayList<data.WidgetWert> optional
+data.WidgetDaten depotZeitraeume: LinkedHashMap<String,data.WidgetZeitraum> optional
+data.WidgetDaten listenWerte: LinkedHashMap<String,data.WidgetWert> optional
+data.WidgetDaten titelStimmung: String optional
+data.WidgetDaten stimmung: LinkedHashMap<String,data.WidgetStimmung> optional
+data.WidgetDaten titelNews: String optional
+data.WidgetDaten news: ArrayList<data.WidgetNachricht> optional
+data.WidgetDaten newsHinweis: String optional
+data.WidgetDaten titelNewsWichtig: String optional
+data.WidgetDaten newsWichtig: ArrayList<data.WidgetNachricht> optional
+data.WidgetDaten newsWichtigHinweis: String optional
+data.WidgetDaten newsListen: LinkedHashMap<String,ArrayList<data.WidgetNachricht>> optional
+data.WidgetDaten newsListenTitel: LinkedHashMap<String,String> optional
+data.WidgetDaten newsListenLaedt: String optional
+data.WidgetDaten newsListenKeine: String optional
+data.WidgetDaten heatmaps: LinkedHashMap<String,data.WidgetHeatmap> optional
+data.WidgetDaten heatmapHinweis: String optional
+data.WidgetDaten globus: LinkedHashMap<String,LinkedHashMap<String,Double>> optional
+data.WidgetDaten globusTitel: LinkedHashMap<String,String> optional
+data.WidgetDaten karten: LinkedHashMap<String,data.WidgetKarte> optional
+data.WidgetDaten kartenHinweis: String optional
+data.WidgetGrafik art: String
+data.WidgetGrafik werte: ArrayList<Double> optional
+data.WidgetGrafik ton: ArrayList<Int> optional
+data.WidgetGrafik marke: Double optional
+data.WidgetHeatmap titel: String
+data.WidgetHeatmap kacheln: ArrayList<data.WidgetKachel>
+data.WidgetHeatmap voll: Double
+data.WidgetHeatmap ziel: String optional
+data.WidgetHeatmap hinweis: String optional
+data.WidgetKachel kuerzel: String
+data.WidgetKachel gewicht: Double
+data.WidgetKachel aenderung: Double? optional
+data.WidgetKachel prozent: String optional
+data.WidgetKachel prozentKurz: String optional
+data.WidgetKarte titel: String
+data.WidgetKarte zeilen: ArrayList<data.WidgetZeile> optional
+data.WidgetKarte hinweis: String optional
+data.WidgetKarte stand: String optional
+data.WidgetKarte ziel: String optional
+data.WidgetKarte am: Long optional
+data.WidgetKarte haupt: String optional
+data.WidgetKarte hauptTon: Int optional
+data.WidgetKarte hauptUnter: String optional
+data.WidgetKarte grafik: data.WidgetGrafik? optional
+data.WidgetKarte ausgewogen: Boolean optional
+data.WidgetKarte sprache: String optional
+data.WidgetNachricht titel: String
+data.WidgetNachricht zeile: String
+data.WidgetNachricht ziel: String
+data.WidgetStimmung titel: String
+data.WidgetStimmung wert: Int
+data.WidgetStimmung stufe: String
+data.WidgetStimmung stufeNr: Int
+data.WidgetStimmung quelle: String optional
+data.WidgetWert name: String
+data.WidgetWert kurs: String
+data.WidgetWert aenderung: String
+data.WidgetWert hoch: Boolean
+data.WidgetWert ziel: String optional
+data.WidgetWert kurve: ArrayList<Double> optional
+data.WidgetWert betrag: String optional
+data.WidgetWert pct: Double optional
+data.WidgetWert boersenwert: String optional
+data.WidgetWert marke: String optional
+data.WidgetZeile text: String
+data.WidgetZeile wert: String optional
+data.WidgetZeile hoch: Boolean? optional
+data.WidgetZeile unter: String optional
+data.WidgetZeile ziel: String optional
+data.WidgetZeile unterHoch: Boolean? optional
+data.WidgetZeile gestapelt: Boolean optional
+data.WidgetZeile balken: ArrayList<Double> optional
+data.WidgetZeile einzeilig: Boolean optional
+data.WidgetZeile ersatz: String optional
+data.WidgetZeile klemmen: Int optional
+data.WidgetZeile gelb: Boolean optional
+data.WidgetZeitraum titel: String
+data.WidgetZeitraum betrag: String
+data.WidgetZeitraum prozent: String
+data.WidgetZeitraum hoch: Boolean
+data.WidgetZeitraum kurve: ArrayList<Double> optional
+engine.AbgleichLauf$Gesehen exportedAt: Long optional
+engine.AbgleichLauf$Gesehen einstellungen: Int optional
+engine.AbgleichLauf$Konfig verweis: String optional
+engine.AbgleichLauf$Konfig anzeige: String optional
+engine.AbgleichLauf$Konfig geraetId: String optional
+engine.AbgleichLauf$Konfig geraetName: String optional
+engine.AbgleichLauf$Konfig letzter: Long optional
+engine.AbgleichLauf$Konfig letztesGeraet: String optional
+engine.AbgleichLauf$Konfig andere: Int optional
+engine.AbgleichLauf$Konfig gesehen: LinkedHashMap<String,engine.AbgleichLauf.Gesehen> optional
+engine.Anomalien$Datei stand: String
+engine.Anomalien$Datei bis: String optional
+engine.Anomalien$Datei minMonate: Int optional
+engine.Anomalien$Datei signale: ArrayList<engine.Anomalien.Signal>
+engine.Anomalien$Signal k: String
+engine.Anomalien$Signal name: String
+engine.Anomalien$Signal autoren: String optional
+engine.Anomalien$Signal jahr: Int
+engine.Anomalien$Signal von: Int
+engine.Anomalien$Signal bis: Int
+engine.Anomalien$Signal studie: Double
+engine.Anomalien$Signal danach: Double
+engine.Anomalien$Signal nStudie: Int optional
+engine.Anomalien$Signal nDanach: Int optional
+engine.Anomalien$Signal zwischen: Double? optional
+engine.Anomalien$Signal nZwischen: Int optional
+engine.DepotCheck$TerStand ter: Double
+engine.DepotCheck$TerStand seit: Long
+engine.DepotCheck$TerStand vorher: Double? optional
+engine.Durchbrueche$Beschleunigung reihen: ArrayList<engine.Durchbrueche.Reihe> optional
+engine.Durchbrueche$Beschleunigung eintraege: ArrayList<engine.Durchbrueche.Eintrag> optional
+engine.Durchbrueche$Eintrag j: String optional
+engine.Durchbrueche$Eintrag je: String optional
+engine.Durchbrueche$Eintrag s: String optional
+engine.Durchbrueche$Eintrag se: String optional
+engine.Durchbrueche$Eintrag de: String optional
+engine.Durchbrueche$Eintrag en: String optional
+engine.Durchbrueche$Eintrag u: String optional
+engine.Durchbrueche$Eintrag q: String optional
+engine.Durchbrueche$Eintrag bis: String optional
+engine.Durchbrueche$Eintrag art: String optional
+engine.Durchbrueche$Inhalt v: Int optional
+engine.Durchbrueche$Inhalt stand: String optional
+engine.Durchbrueche$Inhalt themen: ArrayList<engine.Durchbrueche.ThemaInhalt> optional
+engine.Durchbrueche$Inhalt beschleunigung: engine.Durchbrueche.Beschleunigung optional
+engine.Durchbrueche$Meldung thema: String
+engine.Durchbrueche$Meldung titel: String
+engine.Durchbrueche$Meldung link: String
+engine.Durchbrueche$Meldung zeit: Long
+engine.Durchbrueche$Meldung quelle: String
+engine.Durchbrueche$Reihe id: String
+engine.Durchbrueche$Reihe de: String
+engine.Durchbrueche$Reihe en: String
+engine.Durchbrueche$Reihe ed: String optional
+engine.Durchbrueche$Reihe ee: String optional
+engine.Durchbrueche$Reihe p: ArrayList<ArrayList<Double>> optional
+engine.Durchbrueche$Reihe u: String optional
+engine.Durchbrueche$Reihe q: String optional
+engine.Durchbrueche$Reihe lz: String optional
+engine.Durchbrueche$Reihe ende: Int optional
+engine.Durchbrueche$Reihe hd: String optional
+engine.Durchbrueche$Reihe he: String optional
+engine.Durchbrueche$Reihe wd: String optional
+engine.Durchbrueche$Reihe we: String optional
+engine.Durchbrueche$Stand abgerufen: Long
+engine.Durchbrueche$Stand liste: ArrayList<engine.Durchbrueche.Meldung>
+engine.Durchbrueche$ThemaInhalt id: String
+engine.Durchbrueche$ThemaInhalt e: ArrayList<engine.Durchbrueche.Eintrag> optional
+engine.Durchbrueche$ThemaInhalt w: ArrayList<engine.Durchbrueche.Eintrag> optional
+engine.Durchbrueche$ThemaInhalt r: ArrayList<engine.Durchbrueche.Eintrag> optional
+engine.Einflussverzeichnis$AnlageD m: Double optional
+engine.Einflussverzeichnis$AnlageD l: ArrayList<engine.Einflussverzeichnis.MengeD> optional
+engine.Einflussverzeichnis$AnlageD n: Int optional
+engine.Einflussverzeichnis$AnlageD t: Int optional
+engine.Einflussverzeichnis$AnlagenD v: Int optional
+engine.Einflussverzeichnis$AnlagenD jahr: Int optional
+engine.Einflussverzeichnis$AnlagenD firmen: ArrayList<engine.Einflussverzeichnis.AnlagenFirmaD> optional
+engine.Einflussverzeichnis$AnlagenFirmaD s: ArrayList<String> optional
+engine.Einflussverzeichnis$AnlagenFirmaD r: LinkedHashMap<String,engine.Einflussverzeichnis.AnlageD> optional
+engine.Einflussverzeichnis$AnteilD c: String
+engine.Einflussverzeichnis$AnteilD p: Int optional
+engine.Einflussverzeichnis$EinflussD v: Int optional
+engine.Einflussverzeichnis$EinflussD stand: String optional
+engine.Einflussverzeichnis$EinflussD groessen: ArrayList<engine.Einflussverzeichnis.GroesseD> optional
+engine.Einflussverzeichnis$FirmaD r: String
+engine.Einflussverzeichnis$FirmaD m: Double optional
+engine.Einflussverzeichnis$FirmaD j: Int optional
+engine.Einflussverzeichnis$GroesseD id: String
+engine.Einflussverzeichnis$GroesseD typ: String
+engine.Einflussverzeichnis$GroesseD de: String optional
+engine.Einflussverzeichnis$GroesseD en: String optional
+engine.Einflussverzeichnis$GroesseD kd: String optional
+engine.Einflussverzeichnis$GroesseD ke: String optional
+engine.Einflussverzeichnis$GroesseD stand: String optional
+engine.Einflussverzeichnis$GroesseD ablauf: String optional
+engine.Einflussverzeichnis$GroesseD gruppen: ArrayList<engine.Einflussverzeichnis.GruppeD> optional
+engine.Einflussverzeichnis$GruppeD art: String optional
+engine.Einflussverzeichnis$GruppeD r: Int optional
+engine.Einflussverzeichnis$GruppeD beleg: String optional
+engine.Einflussverzeichnis$GruppeD branchen: ArrayList<String> optional
+engine.Einflussverzeichnis$GruppeD laender: ArrayList<String> optional
+engine.Einflussverzeichnis$GruppeD werte: ArrayList<String> optional
+engine.Einflussverzeichnis$GruppeD im: ArrayList<String> optional
+engine.Einflussverzeichnis$GruppeD stand: String optional
+engine.Einflussverzeichnis$GruppeD ben: String optional
+engine.Einflussverzeichnis$MengeD c: String
+engine.Einflussverzeichnis$MengeD m: Double optional
+engine.Einflussverzeichnis$RohstoffD id: String
+engine.Einflussverzeichnis$RohstoffD de: String optional
+engine.Einflussverzeichnis$RohstoffD en: String optional
+engine.Einflussverzeichnis$RohstoffD u: String optional
+engine.Einflussverzeichnis$RohstoffD l: ArrayList<engine.Einflussverzeichnis.AnteilD> optional
+engine.Einflussverzeichnis$RohstoffD k: Int optional
+engine.Einflussverzeichnis$RohstoffD s: Int optional
+engine.Einflussverzeichnis$RohstoffD kurs: String? optional
+engine.Einflussverzeichnis$RohstoffD q: String? optional
+engine.Einflussverzeichnis$RohstoffD qu: String? optional
+engine.Einflussverzeichnis$RohstoffD j: Int optional
+engine.Einflussverzeichnis$RohstoffD e: Int optional
+engine.Einflussverzeichnis$RohstoffD me: String optional
+engine.Einflussverzeichnis$RohstoffD mj: Int optional
+engine.Einflussverzeichnis$RohstoffD lm: ArrayList<engine.Einflussverzeichnis.MengeD> optional
+engine.Einflussverzeichnis$RohstoffD ru: Double optional
+engine.Einflussverzeichnis$RohstoffD pr: Double? optional
+engine.Einflussverzeichnis$RohstoffD pj: Int optional
+engine.Einflussverzeichnis$RohstoffD pq: String? optional
+engine.Einflussverzeichnis$RohstoffD mq: String? optional
+engine.Einflussverzeichnis$RohstoffeD v: Int optional
+engine.Einflussverzeichnis$RohstoffeD stand: String optional
+engine.Einflussverzeichnis$RohstoffeD jahr: Int optional
+engine.Einflussverzeichnis$RohstoffeD quelle: String optional
+engine.Einflussverzeichnis$RohstoffeD rohstoffe: ArrayList<engine.Einflussverzeichnis.RohstoffD> optional
+engine.Einflussverzeichnis$RohstoffeD branchen: LinkedHashMap<String,ArrayList<String>> optional
+engine.Einflussverzeichnis$RohstoffeD firmen: LinkedHashMap<String,ArrayList<engine.Einflussverzeichnis.FirmaD>> optional
+engine.EnergieWelt$Block ab: Int
+engine.EnergieWelt$Block laender: ArrayList<engine.EnergieWelt.Land> optional
+engine.EnergieWelt$Datei stand: String
+engine.EnergieWelt$Datei quelle: String optional
+engine.EnergieWelt$Datei oel: engine.EnergieWelt.Block? optional
+engine.EnergieWelt$Datei gas: engine.EnergieWelt.Block? optional
+engine.EnergieWelt$Datei fackel: engine.EnergieWelt.Block? optional
+engine.EnergieWelt$Land c: String
+engine.EnergieWelt$Land en: String
+engine.EnergieWelt$Land de: String optional
+engine.EnergieWelt$Land f: ArrayList<Double?> optional
+engine.EnergieWelt$Land v: ArrayList<Double?> optional
+engine.Engpaesse$Lage n: Double
+engine.Engpaesse$Lage k: Double
+engine.Engpaesse$Lage c: Double
+engine.Engpaesse$Lage vn: Double?
+engine.Engpaesse$Lage vk: Double?
+engine.Engpaesse$Lage vc: Double?
+engine.Engpaesse$Tag t: Int
+engine.Engpaesse$Tag n: Int
+engine.Engpaesse$Tag k: Int
+engine.Engpaesse$Tag c: Int
+engine.Engpaesse$Uebersicht abgerufen: Long
+engine.Engpaesse$Uebersicht tag: Int
+engine.Engpaesse$Uebersicht lage: LinkedHashMap<String,engine.Engpaesse.Lage>
+engine.Engpaesse$Verlauf abgerufen: Long
+engine.Engpaesse$Verlauf tage: ArrayList<engine.Engpaesse.Tag>
+engine.Enso$Index abgerufen: Long
+engine.Enso$Index punkte: ArrayList<engine.Enso.Punkt>
+engine.Enso$Index lang: ArrayList<engine.Enso.Punkt> optional
+engine.Enso$Punkt saison: String
+engine.Enso$Punkt jahr: Int
+engine.Enso$Punkt wert: Double
+engine.Enso$Status abgerufen: Long
+engine.Enso$Status zustand: String
+engine.FinderBilanz$Datei eintraege: LinkedHashMap<String,engine.FinderBilanz.Eintrag> optional
+engine.FinderBilanz$Eintrag t: Long
+engine.FinderBilanz$Eintrag j: ArrayList<engine.Qualitaet.Jahr> optional
+engine.FinderBilanz$Eintrag f: Int optional
+engine.FinderRisiko$Block krisen: ArrayList<engine.FinderRisiko.Krise> optional
+engine.FinderRisiko$Block richtung: engine.FinderRisiko.Richtung? optional
+engine.FinderRisiko$Block schwankung: engine.FinderRisiko.Schwankung? optional
+engine.FinderRisiko$Block streuung: engine.FinderRisiko.Streuung? optional
+engine.FinderRisiko$Kennzahl schwankung: Double optional
+engine.FinderRisiko$Kennzahl rueckgang: Double optional
+engine.FinderRisiko$Kennzahl schlecht12: Double optional
+engine.FinderRisiko$Kennzahl rendite: Double optional
+engine.FinderRisiko$Krise hoch: String optional
+engine.FinderRisiko$Krise tief: String optional
+engine.FinderRisiko$Krise top20: engine.FinderRisiko.Phase optional
+engine.FinderRisiko$Mittel ab: Double optional
+engine.FinderRisiko$Mittel auf: Double optional
+engine.FinderRisiko$Phase verlust: Double optional
+engine.FinderRisiko$Phase erholung: Int? optional
+engine.FinderRisiko$Richtung monateAb: Int optional
+engine.FinderRisiko$Richtung monateAuf: Int optional
+engine.FinderRisiko$Richtung top20: engine.FinderRisiko.Mittel optional
+engine.FinderRisiko$Richtung msci: engine.FinderRisiko.Mittel optional
+engine.FinderRisiko$Richtung spx: engine.FinderRisiko.Mittel optional
+engine.FinderRisiko$Schwankung monate: Int optional
+engine.FinderRisiko$Schwankung top20: engine.FinderRisiko.Kennzahl optional
+engine.FinderRisiko$Schwankung msci: engine.FinderRisiko.Kennzahl optional
+engine.FinderRisiko$Schwankung spx: engine.FinderRisiko.Kennzahl optional
+engine.FinderRisiko$Streuung stichtage: Int optional
+engine.FinderRisiko$Streuung branchen: Double optional
+engine.FinderRisiko$Streuung anteil: Double optional
+engine.FinderRisiko$Streuung anteilMax: Double optional
+engine.FinderRisiko$Streuung vorn: String optional
+engine.FinderRisiko$Streuung vornAnteil: Double optional
+engine.FinderRisiko$Streuung spxBranchen: Double optional
+engine.FinderRisiko$Streuung spxAnteil: Double optional
+engine.FinderRisiko$Streuung spxAnteilMax: Double optional
+engine.FinderRisiko$Streuung spxVorn: String optional
+engine.FinderRisiko$Streuung austausch: Double optional
+engine.FinderRisiko$Streuung bekannt: Double optional
+engine.FinderRueckblickMessung$Abdeckung tag: String
+engine.FinderRueckblickMessung$Abdeckung mitglieder: Int
+engine.FinderRueckblickMessung$Abdeckung gemessen: Int
+engine.FinderRueckblickMessung$BereichWert bereich: String
+engine.FinderRueckblickMessung$BereichWert monate: Int
+engine.FinderRueckblickMessung$BereichWert ic: Double
+engine.FinderRueckblickMessung$BereichWert se: Double
+engine.FinderRueckblickMessung$BereichWert stichtage: Int
+engine.FinderRueckblickMessung$BereichWert ab: String
+engine.FinderRueckblickMessung$Datei stand: String optional
+engine.FinderRueckblickMessung$Datei von: String optional
+engine.FinderRueckblickMessung$Datei bis: String optional
+engine.FinderRueckblickMessung$Datei stichtage: Int optional
+engine.FinderRueckblickMessung$Datei werte: Int optional
+engine.FinderRueckblickMessung$Datei fehlend: Double optional
+engine.FinderRueckblickMessung$Datei bereiche: ArrayList<String> optional
+engine.FinderRueckblickMessung$Datei gewichte: LinkedHashMap<String,Double> optional
+engine.FinderRueckblickMessung$Datei datenlage: LinkedHashMap<String,Double> optional
+engine.FinderRueckblickMessung$Datei mitFakten: Boolean optional
+engine.FinderRueckblickMessung$Datei horizonte: ArrayList<engine.FinderRueckblickMessung.Horizont> optional
+engine.FinderRueckblickMessung$Datei pruefzeit: ArrayList<engine.FinderRueckblickMessung.Horizont> optional
+engine.FinderRueckblickMessung$Datei ics: ArrayList<engine.FinderRueckblickMessung.BereichWert> optional
+engine.FinderRueckblickMessung$Datei kennzahlen: ArrayList<engine.FinderRueckblickMessung.BereichWert> optional
+engine.FinderRueckblickMessung$Datei jahre: ArrayList<engine.FinderRueckblickMessung.JahrWert> optional
+engine.FinderRueckblickMessung$Datei strategie: engine.FinderRueckblickMessung.Strategie? optional
+engine.FinderRueckblickMessung$Datei lernen: engine.FinderRueckblickMessung.Lernen? optional
+engine.FinderRueckblickMessung$Datei halten: ArrayList<engine.FinderRueckblickMessung.Horizont> optional
+engine.FinderRueckblickMessung$Datei haltenHeute: engine.FinderRueckblickMessung.HaltenHeute? optional
+engine.FinderRueckblickMessung$Datei abdeckung: ArrayList<engine.FinderRueckblickMessung.Abdeckung> optional
+engine.FinderRueckblickMessung$Datei mitgliederStand: String optional
+engine.FinderRueckblickMessung$Datei zufall: engine.Zufallsdepots.Verteilung? optional
+engine.FinderRueckblickMessung$Datei universum: String optional
+engine.FinderRueckblickMessung$Datei risiko: engine.FinderRisiko.Block? optional
+engine.FinderRueckblickMessung$HaltenHeute von: String
+engine.FinderRueckblickMessung$HaltenHeute bis: String
+engine.FinderRueckblickMessung$HaltenHeute jahre: Double
+engine.FinderRueckblickMessung$HaltenHeute top20: Double
+engine.FinderRueckblickMessung$HaltenHeute universum: Double
+engine.FinderRueckblickMessung$HaltenHeute anzahl: Int
+engine.FinderRueckblickMessung$Horizont monate: Int
+engine.FinderRueckblickMessung$Horizont stichtage: Int
+engine.FinderRueckblickMessung$Horizont top10: Double
+engine.FinderRueckblickMessung$Horizont top20: Double
+engine.FinderRueckblickMessung$Horizont msci: Double
+engine.FinderRueckblickMessung$Horizont spx: Double
+engine.FinderRueckblickMessung$Horizont universum: Double
+engine.FinderRueckblickMessung$Horizont mehr: Double
+engine.FinderRueckblickMessung$Horizont mehrSe: Double
+engine.FinderRueckblickMessung$Horizont treffer: Double
+engine.FinderRueckblickMessung$Horizont ic: Double
+engine.FinderRueckblickMessung$Horizont icSe: Double
+engine.FinderRueckblickMessung$Horizont spanne: Double
+engine.FinderRueckblickMessung$Horizont spanneSe: Double
+engine.FinderRueckblickMessung$JahrWert jahr: Int
+engine.FinderRueckblickMessung$JahrWert monate: Int
+engine.FinderRueckblickMessung$JahrWert top20: Double
+engine.FinderRueckblickMessung$JahrWert top20Netto: Double
+engine.FinderRueckblickMessung$JahrWert universum: Double
+engine.FinderRueckblickMessung$Lernen monate: Int
+engine.FinderRueckblickMessung$Lernen ab: Int
+engine.FinderRueckblickMessung$Lernen stichtage: Int
+engine.FinderRueckblickMessung$Lernen jahre: Int
+engine.FinderRueckblickMessung$Lernen icStandard: Double
+engine.FinderRueckblickMessung$Lernen icGelernt: Double
+engine.FinderRueckblickMessung$Lernen icDiff: Double
+engine.FinderRueckblickMessung$Lernen icDiffSe: Double
+engine.FinderRueckblickMessung$Lernen mehrStandard: Double
+engine.FinderRueckblickMessung$Lernen mehrGelernt: Double
+engine.FinderRueckblickMessung$Lernen mehrDiff: Double
+engine.FinderRueckblickMessung$Lernen mehrDiffSe: Double
+engine.FinderRueckblickMessung$Lernen jahreBesser: Int
+engine.FinderRueckblickMessung$Lernen gewichte: LinkedHashMap<String,Double>
+engine.FinderRueckblickMessung$Lernen jeJahr: LinkedHashMap<Int,LinkedHashMap<String,Double>>
+engine.FinderRueckblickMessung$Lernen klarBesser: Boolean
+engine.FinderRueckblickMessung$Strategie monate: Int
+engine.FinderRueckblickMessung$Strategie top20: Double
+engine.FinderRueckblickMessung$Strategie top20Netto: Double
+engine.FinderRueckblickMessung$Strategie msci: Double
+engine.FinderRueckblickMessung$Strategie spx: Double
+engine.FinderRueckblickMessung$Strategie universum: Double
+engine.FinderRueckblickMessung$Strategie umschlag: Double
+engine.FinderRueckblickMessung$Strategie kostenJahr: Double
+engine.FinderRueckblickMessung$Strategie rueckstand: Double
+engine.FinderRueckblickMessung$Strategie rueckstandVon: String
+engine.FinderRueckblickMessung$Strategie rueckstandBis: String
+engine.FinderRueckblickMessung$Strategie tiefstand: Double
+engine.FinderTop20$Datei kopf: engine.FinderTop20.Kopf
+engine.FinderTop20$Datei stichtage: ArrayList<engine.FinderTop20.Stichtag>
+engine.FinderTop20$Ende ix: Double
+engine.FinderTop20$Ende kurs: Double
+engine.FinderTop20$Ende tag: String
+engine.FinderTop20$Kopf schema: Int optional
+engine.FinderTop20$Kopf stand: String
+engine.FinderTop20$Kopf bis: String
+engine.FinderTop20$Kopf mitgliederStand: String
+engine.FinderTop20$Kopf universum: String optional
+engine.FinderTop20$Kopf gewichte: LinkedHashMap<String,Double>
+engine.FinderTop20$Kopf bereiche: ArrayList<String>
+engine.FinderTop20$Kopf vergleich: LinkedHashMap<String,String>
+engine.FinderTop20$Kopf vergleichEnde: LinkedHashMap<String,engine.FinderTop20.Ende> optional
+engine.FinderTop20$Kopf kostenKauf: Double
+engine.FinderTop20$Kopf phasen: LinkedHashMap<String,Double>
+engine.FinderTop20$Kopf werte: LinkedHashMap<String,engine.FinderTop20.Ende> optional
+engine.FinderTop20$Stichtag t: String
+engine.FinderTop20$Stichtag kauf: String
+engine.FinderTop20$Stichtag ph: String
+engine.FinderTop20$Stichtag soll: Int
+engine.FinderTop20$Stichtag gem: Int
+engine.FinderTop20$Stichtag bew: Int
+engine.FinderTop20$Stichtag ana: Int
+engine.FinderTop20$Stichtag dat: ArrayList<Int>
+engine.FinderTop20$Stichtag k: ArrayList<String>
+engine.FinderTop20$Stichtag p: ArrayList<Int>
+engine.FinderTop20$Stichtag b: ArrayList<Int>
+engine.FinderTop20$Stichtag g: Double optional
+engine.FinderTop20$Stichtag ik: ArrayList<Double?> optional
+engine.FinderTop20$Stichtag ks: Double? optional
+engine.FinderTop20$Stichtag km: Double? optional
+engine.FinderTop20$Stichtag r: ArrayList<Double?> optional
+engine.FinderTop20$Stichtag nr: Int optional
+engine.FinderTop20$Stichtag ne: Int optional
+engine.FinderTop20$Stichtag nd: Int optional
+engine.FinderTop20$Stichtag ue: Int optional
+engine.FinderTop20$Stichtag best: ArrayList<String> optional
+engine.FinderTop20$Stichtag schlecht: ArrayList<String> optional
+engine.FinderTop20$Stichtag qp: ArrayList<Int> optional
+engine.FinderTop20$Stichtag qs: ArrayList<Int> optional
+engine.FinderTop20$Stichtag qm: ArrayList<Int> optional
+engine.FinderTop20$Stichtag qd: ArrayList<Int> optional
+engine.Fruehindikator$Datensatz abgerufen: Long optional
+engine.Fruehindikator$Datensatz laender: LinkedHashMap<String,ArrayList<engine.Fruehindikator.Punkt>> optional
+engine.Fruehindikator$Punkt monat: String
+engine.Fruehindikator$Punkt wert: Double
+engine.GlobusLesen$Datei v: Int optional
+engine.GlobusLesen$Datei q: Int optional
+engine.GlobusLesen$Datei arcs: ArrayList<IntArray> optional
+engine.GlobusLesen$Datei c: ArrayList<kotlinx.serialization.json.JsonArray> optional
+engine.GoldReserven$Datei stand: String
+engine.GoldReserven$Datei quelle: String optional
+engine.GoldReserven$Datei laender: ArrayList<engine.GoldReserven.Land> optional
+engine.GoldReserven$Land c: String
+engine.GoldReserven$Land en: String
+engine.GoldReserven$Land de: String optional
+engine.GoldReserven$Land m: String
+engine.GoldReserven$Land u: Double
+engine.GoldReserven$Land u12: Double? optional
+engine.Halbjahr$Datei stand: String
+engine.Halbjahr$Datei indizes: ArrayList<engine.Halbjahr.Index>
+engine.Halbjahr$Index id: String
+engine.Halbjahr$Index vonJahr: Int
+engine.Halbjahr$Index bisJahr: Int
+engine.Halbjahr$Index winter: engine.Kursmuster.Wert
+engine.Halbjahr$Index sommer: engine.Kursmuster.Wert
+engine.Halbjahr$Index winterVorn: Int
+engine.Halbjahr$Index jahre: Int
+engine.Halbjahr$Index regelJahr: Double
+engine.Halbjahr$Index haltenJahr: Double
+engine.Imf$Datensatz abgerufen: Long optional
+engine.Imf$Datensatz werte: LinkedHashMap<String,LinkedHashMap<String,LinkedHashMap<Int,Double>>> optional
+engine.Imf$Datensatz stand: Int optional
+engine.Imf$Datensatz ersatz: LinkedHashMap<String,LinkedHashMap<String,engine.Imf.ErsatzWert>> optional
+engine.Imf$ErsatzWert jahr: Int
+engine.Imf$ErsatzWert wert: Double
+engine.Imf$ErsatzWert quelle: String
+engine.IndikatorAllgemein$Datei stand: String optional
+engine.IndikatorAllgemein$Datei werte: Int optional
+engine.IndikatorAllgemein$Datei ab: Int optional
+engine.IndikatorAllgemein$Datei tage: Int optional
+engine.IndikatorAllgemein$Datei arten: LinkedHashMap<String,engine.IndikatorAllgemein.Eintrag> optional
+engine.IndikatorAllgemein$Eintrag signale: Int
+engine.IndikatorAllgemein$Eintrag richtig: Int
+engine.IndikatorAllgemein$Eintrag treffer: Double
+engine.IndikatorAllgemein$Eintrag vergleich: Double
+engine.Investorenbriefe$Brief absender: String
+engine.Investorenbriefe$Brief link: String
+engine.Investorenbriefe$Brief quartal: String optional
+engine.Investorenbriefe$Brief abgerufen: Long optional
+engine.Investorenbriefe$Brief text: String optional
+engine.Investorenbriefe$Brief name: String optional
+engine.Investorenbriefe$Brief form: String optional
+engine.Investorenbriefe$Fundstelle absender: String
+engine.Investorenbriefe$Fundstelle name: String
+engine.Investorenbriefe$Fundstelle link: String
+engine.Investorenbriefe$Fundstelle quartal: String optional
+engine.Investorenbriefe$Fundstelle schluessel: Int optional
+engine.Investorenbriefe$Fundstelle auszug: String
+engine.Investorenbriefe$Fundstelle richtung: Int optional
+engine.Investorenbriefe$Fundstelle eigen: String optional
+engine.Investorenbriefe$Fundstelle bestand: Boolean optional
+engine.Investorenbriefe$Fundstelle werbung: Boolean optional
+engine.Investorenbriefe$Fundstelle nennungen: Int optional
+engine.Investorenbriefe$Fundstelle sec: Boolean optional
+engine.Investorenbriefe$Fundstelle gekuerzt: Boolean optional
+engine.JodiWelt$Block laender: ArrayList<engine.JodiWelt.Land> optional
+engine.JodiWelt$Datei stand: String
+engine.JodiWelt$Datei quelle: String optional
+engine.JodiWelt$Datei ab: String
+engine.JodiWelt$Datei ist: String
+engine.JodiWelt$Datei oel: engine.JodiWelt.Block? optional
+engine.JodiWelt$Datei gas: engine.JodiWelt.Block? optional
+engine.JodiWelt$Land c: String
+engine.JodiWelt$Land en: String
+engine.JodiWelt$Land de: String optional
+engine.JodiWelt$Land f: ArrayList<Double?> optional
+engine.JodiWelt$Land l: ArrayList<Double?> optional
+engine.Katastrophen$Ereignis typ: String
+engine.Katastrophen$Ereignis rot: Boolean
+engine.Katastrophen$Ereignis von: String
+engine.Katastrophen$Ereignis bis: String
+engine.Katastrophen$Ereignis laender: ArrayList<String>
+engine.Katastrophen$Stand abgerufen: Long
+engine.Katastrophen$Stand ereignisse: ArrayList<engine.Katastrophen.Ereignis>
+engine.Kategorie id: String
+engine.Kategorie name: String
+engine.Kategorie ziel: Double
+engine.KategorienStand kategorien: ArrayList<engine.Kategorie> optional
+engine.KategorienStand zuordnung: LinkedHashMap<String,String> optional
+engine.KategorienStand positionsziele: LinkedHashMap<String,Double> optional
+engine.KategorienStand vorgeschlagen: Boolean optional
+engine.KategorienStand zieleGesetzt: Boolean optional
+engine.Kaufkraft$Datei eur: engine.Kaufkraft.Reihe optional
+engine.Kaufkraft$Datei usd: engine.Kaufkraft.Reihe optional
+engine.Kaufkraft$Monat m: String
+engine.Kaufkraft$Monat w: Double
+engine.Kaufkraft$Reihe stand: Long optional
+engine.Kaufkraft$Reihe monate: ArrayList<engine.Kaufkraft.Monat> optional
+engine.Kaufkraft$Reihe bls: Long optional
+engine.Klima084$Punkt t: Int
+engine.Klima084$Punkt wert: Double
+engine.Klima084$Reihe abgerufen: Long
+engine.Klima084$Reihe punkte: ArrayList<engine.Klima084.Punkt>
+engine.KonfliktArtikel$Artikel sprache: String
+engine.KonfliktArtikel$Artikel titel: String
+engine.KonfliktArtikel$Artikel url: String
+engine.KonfliktArtikel$Artikel auszug: String optional
+engine.KonfliktArtikel$Ergebnis z: Long optional
+engine.KonfliktArtikel$Ergebnis artikel: engine.KonfliktArtikel.Artikel? optional
+engine.KonfliktWiki$Eintrag name: String
+engine.KonfliktWiki$Eintrag region: String optional
+engine.KonfliktWiki$Eintrag beginn: String optional
+engine.KonfliktWiki$Eintrag intensitaet: String optional
+engine.KonfliktWiki$Eintrag url: String optional
+engine.KonfliktWiki$Eintrag sprache: String optional
+engine.KonfliktWiki$Eintrag laender: ArrayList<String> optional
+engine.KonfliktWiki$Stand abgerufen: Long
+engine.KonfliktWiki$Stand sprache: String
+engine.KonfliktWiki$Stand listeUrl: String
+engine.KonfliktWiki$Stand eintraege: ArrayList<engine.KonfliktWiki.Eintrag>
+engine.KongressBestand$Bestand format: Int optional
+engine.KongressBestand$Bestand stand: String optional
+engine.KongressBestand$Bestand geprueft: Long optional
+engine.KongressBestand$Bestand aktuell: ArrayList<engine.KongressBestand.Mitglied> optional
+engine.KongressBestand$Bestand ehemalig: ArrayList<engine.KongressBestand.Mitglied> optional
+engine.KongressBestand$Bestand a: LinkedHashMap<String,ArrayList<ArrayList<String>>> optional
+engine.KongressBestand$Mitglied id: String
+engine.KongressBestand$Mitglied n: String
+engine.KongressBestand$Mitglied v: String optional
+engine.KongressBestand$Mitglied r: String optional
+engine.KongressBestand$Mitglied k: String
+engine.KongressBestand$Mitglied st: String
+engine.KongressBestand$Mitglied d: Int? optional
+engine.KongressBestand$Mitglied pa: String optional
+engine.KongressBestand$Mitglied seit: String optional
+engine.KongressBestand$Mitglied bis: String optional
+engine.Konzern$Daten abgerufen: Long optional
+engine.Konzern$Daten land: String optional
+engine.Konzern$Daten mutter: String optional
+engine.Konzern$Daten leitung: ArrayList<engine.Konzern.Person> optional
+engine.Konzern$Daten toechter: ArrayList<engine.Konzern.Tochter> optional
+engine.Konzern$Daten quellen: ArrayList<String> optional
+engine.Konzern$Daten geprueft: ArrayList<String> optional
+engine.Konzern$Person name: String
+engine.Konzern$Person qid: String optional
+engine.Konzern$Person rollen: ArrayList<String> optional
+engine.Konzern$Person titel: String optional
+engine.Konzern$Person seit: String optional
+engine.Konzern$Tochter name: String
+engine.Konzern$Tochter a2: String optional
+engine.Konzern$Tochter anteil: Double? optional
+engine.Konzern$Tochter kuerzel: String optional
+engine.Konzern$Tochter lei: String optional
+engine.Konzern$Tochter qid: String optional
+engine.Kreditratings$Note agentur: String
+engine.Kreditratings$Note note: String
+engine.Kreditratings$Note ausblick: String
+engine.Kreditratings$Note jahr: Int
+engine.Kreditratings$Stand abgerufen: Long
+engine.Kreditratings$Stand laender: LinkedHashMap<String,ArrayList<engine.Kreditratings.Note>>
+engine.KursScan$Bilanz faelle: Int
+engine.KursScan$Bilanz mittel: Double
+engine.KursScan$Bilanz markt: Double
+engine.KursScan$Stand universum: String
+engine.KursScan$Stand zeit: Long
+engine.KursScan$Stand minKurs: Double
+engine.KursScan$Stand minVolumen: Double
+engine.KursScan$Stand geprueft: Int optional
+engine.KursScan$Stand ohneKurse: Int optional
+engine.KursScan$Stand treffer: ArrayList<engine.KursScan.Treffer> optional
+engine.KursScan$Stand bilanz: LinkedHashMap<String,engine.KursScan.Bilanz> optional
+engine.KursScan$Treffer symbol: String
+engine.KursScan$Treffer name: String
+engine.KursScan$Treffer muster: String
+engine.KursScan$Treffer kennzahl: Double
+engine.KursScan$Treffer zusatz: Double? optional
+engine.KursScan$Treffer kurs: Double? optional
+engine.KursScan$Treffer tag: Double? optional
+engine.Kursmuster$Datei stand: String
+engine.Kursmuster$Datei indizes: ArrayList<engine.Kursmuster.Index>
+engine.Kursmuster$Index id: String
+engine.Kursmuster$Index vonJahr: Int
+engine.Kursmuster$Index bisJahr: Int
+engine.Kursmuster$Index zyklus: ArrayList<engine.Kursmuster.Wert> optional
+engine.Kursmuster$Index monate: ArrayList<engine.Kursmuster.Wert>
+engine.Kursmuster$Index monatVon: String
+engine.Kursmuster$Index monatBis: String
+engine.Kursmuster$Wert mittel: Double
+engine.Kursmuster$Wert positiv: Int
+engine.Kursmuster$Wert anzahl: Int
+engine.LaenderStrukturen$Problem t: engine.LaenderStrukturen.Text
+engine.LaenderStrukturen$Problem d: engine.LaenderStrukturen.Text
+engine.LaenderStrukturen$Problem p: ArrayList<engine.LaenderStrukturen.Programm> optional
+engine.LaenderStrukturen$Problem q: ArrayList<engine.LaenderStrukturen.Quelle> optional
+engine.LaenderStrukturen$Programm n: engine.LaenderStrukturen.Text
+engine.LaenderStrukturen$Programm j: Int optional
+engine.LaenderStrukturen$Programm t: engine.LaenderStrukturen.Text
+engine.LaenderStrukturen$Quelle n: engine.LaenderStrukturen.Text
+engine.LaenderStrukturen$Quelle u: String
+engine.LaenderStrukturen$Stand v: Int optional
+engine.LaenderStrukturen$Stand l: LinkedHashMap<String,ArrayList<engine.LaenderStrukturen.Problem>> optional
+engine.LaenderStrukturen$Text de: String optional
+engine.LaenderStrukturen$Text en: String optional
+engine.LaenderZusatz$Meldung titel: String
+engine.LaenderZusatz$Meldung link: String
+engine.LaenderZusatz$Meldung zeit: Long
+engine.LaenderZusatz$Meldung quelle: String
+engine.LaenderZusatz$Meldungen abgerufen: Long
+engine.LaenderZusatz$Meldungen liste: ArrayList<engine.LaenderZusatz.Meldung>
+engine.LaenderZusatz$Roh abgerufen: Long
+engine.LaenderZusatz$Roh text: String
+engine.LageErklaerungen$Datei stand: String optional
+engine.LageErklaerungen$Datei konflikte: LinkedHashMap<String,engine.LageErklaerungen.Text> optional
+engine.LageErklaerungen$Datei gebiete: LinkedHashMap<String,engine.LageErklaerungen.Text> optional
+engine.LageErklaerungen$Datei engpaesse: LinkedHashMap<String,engine.LageErklaerungen.Text> optional
+engine.LageErklaerungen$Text de: String optional
+engine.LageErklaerungen$Text en: String optional
+engine.LageErklaerungen$Text tde: String optional
+engine.LageErklaerungen$Text ten: String optional
+engine.Lagebild$Aussage thema: enum[KONJUNKTUR|ZINSEN|GEOPOLITIK|ROHSTOFFE|KLIMA|TECHNIK]
+engine.Lagebild$Aussage kennzahlen: ArrayList<engine.Lagebild.Kennzahl>
+engine.Lagebild$Aussage ziel: String
+engine.Lagebild$Aussage tabellen: ArrayList<engine.Lagebild.Tabelle> optional
+engine.Lagebild$Gemerkt zeit: Long optional
+engine.Lagebild$Gemerkt werte: LinkedHashMap<String,Double> optional
+engine.Lagebild$Kennzahl schluessel: String
+engine.Lagebild$Kennzahl einheit: enum[PROZENT|ANZAHL|PUNKTE|SCHRITTE|KATEGORIE]
+engine.Lagebild$Kennzahl wert: Double
+engine.Lagebild$Kennzahl vorher: Double? optional
+engine.Lagebild$Kennzahl stand: Long? optional
+engine.Lagebild$Kennzahl auffaellig: Boolean optional
+engine.Lagebild$Kennzahl zusatz: String? optional
+engine.Lagebild$Kennzahl posten: ArrayList<engine.Lagebild.Posten> optional
+engine.Lagebild$Posten name: String
+engine.Lagebild$Posten wert: Double
+engine.Lagebild$Posten zusatz: String? optional
+engine.Lagebild$Stand zeit: Long optional
+engine.Lagebild$Stand aussagen: ArrayList<engine.Lagebild.Aussage> optional
+engine.Lagebild$Tabelle schluessel: String
+engine.Lagebild$Tabelle zeilen: ArrayList<engine.Lagebild.Zeile>
+engine.Lagebild$Tabelle jahr: Int optional
+engine.Lagebild$Tabelle stand: Long? optional
+engine.Lagebild$Zeile id: String
+engine.Lagebild$Zeile wert: Double? optional
+engine.Lagebild$Zeile vorher: Double? optional
+engine.Lagebild$Zeile zahl: Int optional
+engine.Lagebild$Zeile teile: ArrayList<String> optional
+engine.Lagebild$Zeile zeit: Long? optional
+engine.Marktkurven$Kurve tag: Long
+engine.Marktkurven$Kurve punkte: ArrayList<engine.Marktkurven.Punkt>
+engine.Marktkurven$Punkt tage: Int
+engine.Marktkurven$Punkt wert: Double
+engine.Marktkurven$Vergleich heute: engine.Marktkurven.Kurve
+engine.Marktkurven$Vergleich monat: engine.Marktkurven.Kurve? optional
+engine.Marktkurven$Vergleich jahr: engine.Marktkurven.Kurve? optional
+engine.Marktkurven$Zinskurven abgerufen: Long optional
+engine.Marktkurven$Zinskurven usa: engine.Marktkurven.Vergleich? optional
+engine.Marktkurven$Zinskurven euro: engine.Marktkurven.Vergleich? optional
+engine.Marktkurven$Zinskurven deutschland: engine.Marktkurven.Vergleich? optional
+engine.Marktkurven$Zinskurven laender: LinkedHashMap<String,engine.Marktkurven.Vergleich> optional
+engine.OelWelt$Datei stand: String
+engine.OelWelt$Datei quelle: String optional
+engine.OelWelt$Datei ab: String
+engine.OelWelt$Datei ist: String
+engine.OelWelt$Datei foerderung: engine.OelWelt.Foerderung
+engine.OelWelt$Datei rohoel: engine.OelWelt.Rohoel
+engine.OelWelt$Datei verbrauch: engine.OelWelt.Verbrauch
+engine.OelWelt$Datei lager: engine.OelWelt.Lager
+engine.OelWelt$Datei prognose: engine.OelWelt.Prognose? optional
+engine.OelWelt$Datei quoten: engine.OelWelt.Quoten? optional
+engine.OelWelt$Foerderung welt: ArrayList<Double?>
+engine.OelWelt$Foerderung opec: ArrayList<Double?> optional
+engine.OelWelt$Foerderung opecplus: ArrayList<Double?> optional
+engine.OelWelt$Foerderung gruppen: ArrayList<engine.OelWelt.Gruppe>
+engine.OelWelt$Gruppe id: String
+engine.OelWelt$Gruppe w: ArrayList<Double?>
+engine.OelWelt$Gruppe laender: ArrayList<engine.OelWelt.Land> optional
+engine.OelWelt$Lager oecd: ArrayList<Double?>
+engine.OelWelt$Lager usa: ArrayList<Double?> optional
+engine.OelWelt$Lager oecdOhneUsa: ArrayList<Double?> optional
+engine.OelWelt$Lager abbauWelt: ArrayList<Double?> optional
+engine.OelWelt$Land a2: String
+engine.OelWelt$Land de: String
+engine.OelWelt$Land en: String
+engine.OelWelt$Land w: ArrayList<Double?>
+engine.OelWelt$Land opec: Boolean optional
+engine.OelWelt$Land opecplus: Boolean optional
+engine.OelWelt$Prognose foerderung: ArrayList<Double?> optional
+engine.OelWelt$Prognose verbrauch: ArrayList<Double?> optional
+engine.OelWelt$Quoten monat: String
+engine.OelWelt$Quoten laender: LinkedHashMap<String,Double>
+engine.OelWelt$Rohoel welt: ArrayList<Double?>
+engine.OelWelt$Rohoel opecplus: ArrayList<Double?>
+engine.OelWelt$Rohoel laender: ArrayList<engine.OelWelt.Land>
+engine.OelWelt$Rohoel kapazitaet: ArrayList<Double?> optional
+engine.OelWelt$Rohoel frei: ArrayList<Double?> optional
+engine.OelWelt$Rohoel ausfallOpec: ArrayList<Double?> optional
+engine.OelWelt$Rohoel ausfallAndere: ArrayList<Double?> optional
+engine.OelWelt$Verbrauch welt: ArrayList<Double?>
+engine.OelWelt$Verbrauch gruppen: ArrayList<engine.OelWelt.Gruppe>
+engine.Qualitaet$Jahr ende: String
+engine.Qualitaet$Jahr waehrung: String optional
+engine.Qualitaet$Jahr nettogewinn: Double? optional
+engine.Qualitaet$Jahr bilanzsumme: Double? optional
+engine.Qualitaet$Jahr cashflow: Double? optional
+engine.Qualitaet$Jahr langfristSchulden: Double? optional
+engine.Qualitaet$Jahr umlaufvermoegen: Double? optional
+engine.Qualitaet$Jahr kurzfristSchulden: Double? optional
+engine.Qualitaet$Jahr aktien: Double? optional
+engine.Qualitaet$Jahr bruttogewinn: Double? optional
+engine.Qualitaet$Jahr umsatz: Double? optional
+engine.Qualitaet$Jahr betriebskapital: Double? optional
+engine.Qualitaet$Jahr gewinnruecklagen: Double? optional
+engine.Qualitaet$Jahr ebit: Double? optional
+engine.Qualitaet$Jahr verbindlichkeiten: Double? optional
+engine.Qualitaet$Jahr zinsaufwand: Double? optional
+engine.Qualitaet$Jahr steuersatz: Double? optional
+engine.Qualitaet$Jahr investiertesKapital: Double? optional
+engine.Qualitaet$Jahr capex: Double? optional
+engine.Qualitaet$Jahr freierCashflow: Double? optional
+engine.Qualitaet$Jahr cashflowLaufend: Double? optional
+engine.Qualitaet$Jahr freierCashflowLaufend: Double? optional
+engine.Qualitaet$Jahr aktienAusgegeben: Double? optional
+engine.Qualitaet$Jahr gewinnJeAktie: Double? optional
+engine.Qualitaet$Jahr sachanlagen: Double? optional
+engine.Qualitaet$Jahr gesamtschulden: Double? optional
+engine.Qualitaet$Jahr kasse: Double? optional
+engine.Qualitaet$Jahr forderungen: Double? optional
+engine.Qualitaet$Jahr abschreibungen: Double? optional
+engine.Qualitaet$Jahr vertriebVerwaltung: Double? optional
+engine.Qualitaet$Jahr kurzfristFinanzschulden: Double? optional
+engine.Qualitaet$Jahr steuerschuld: Double? optional
+engine.Qualitaet$Jahr forschung: Double? optional
+engine.Qualitaet$Jahr rueckkauf: Double? optional
+engine.Qualitaet$Jahr dividenden: Double? optional
+engine.Qualitaet$Jahr betriebsergebnis: Double? optional
+engine.Qualitaet$Jahr vorraete: Double? optional
+engine.Qualitaet$Jahr sonstigesUmlauf: Double? optional
+engine.Qualitaet$Jahr sachanlagenBrutto: Double? optional
+engine.Qualitaet$Jahr werbung: Double? optional
+engine.Qualitaet$Jahr eigenkapitalStamm: Double? optional
+engine.Qualitaet$Jahr sachBuchwert: Double? optional
+engine.Qualitaet$Jahr aoci: Double? optional
+engine.Qualitaet$Jahr nettogewinnStamm: Double? optional
+engine.Qualitaet$Jahr wertpapiere: Double? optional
+engine.Qualitaet$Jahr vorsteuergewinn: Double? optional
+engine.Qualitaet$Jahr kreditvorsorge: Double? optional
+engine.Qualitaet$Jahr aktienVerguetung: Double? optional
+engine.Qualitaet$Jahr nettoRueckkauf: Double? optional
+engine.Qualitaet$Jahr sachBuchwertQuartal: Double? optional
+engine.Qualitaet$Jahr sachBuchwertQuartalAm: String? optional
+engine.Qualitaet$Jahr quartal: engine.Qualitaet.Quartal? optional
+engine.Qualitaet$Quartal ende: String
+engine.Qualitaet$Quartal bilanzsumme: Double
+engine.Qualitaet$Quartal verbindlichkeiten: Double
+engine.Qualitaet$Quartal umlaufvermoegen: Double
+engine.Qualitaet$Quartal kurzfristSchulden: Double
+engine.Qualitaet$Quartal gewinnruecklagen: Double
+engine.Qualitaet$Quartal ebitTtm: Double? optional
+engine.Qualitaet$Quartal umsatzTtm: Double? optional
+engine.Quellensteuer$Datei v: Int optional
+engine.Quellensteuer$Datei stand: String optional
+engine.Quellensteuer$Datei quelle: engine.Quellensteuer.Quelle optional
+engine.Quellensteuer$Datei laender: LinkedHashMap<String,engine.Quellensteuer.Land> optional
+engine.Quellensteuer$Land de: String optional
+engine.Quellensteuer$Land en: String optional
+engine.Quellensteuer$Land gesetzlich: Double optional
+engine.Quellensteuer$Land gesetzlichRoh: String optional
+engine.Quellensteuer$Land dba: Double optional
+engine.Quellensteuer$Land anrechenbar: Double optional
+engine.Quellensteuer$Land anrechenbarRoh: String optional
+engine.Quellensteuer$Land seite: Int optional
+engine.Quellensteuer$Land teilweise: Boolean optional
+engine.Quellensteuer$Land hinweis: String optional
+engine.Quellensteuer$Land hinweisEn: String optional
+engine.Quellensteuer$Land hinweisQuelle: String optional
+engine.Quellensteuer$Land hinweisAdresse: String optional
+engine.Quellensteuer$Land w8ben: Boolean optional
+engine.Quellensteuer$Land w8benQuelle: String optional
+engine.Quellensteuer$Land w8benAdresse: String optional
+engine.Quellensteuer$Quelle titel: String optional
+engine.Quellensteuer$Quelle adresse: String optional
+engine.Quellensteuer$Quelle bmf: String optional
+engine.Quellensteuer$Quelle lizenz: String optional
+engine.Quellensteuer$Quelle spalten: String optional
+engine.RanglisteSpeicher$Datei format: Int optional
+engine.RanglisteSpeicher$Datei am: Long
+engine.RanglisteSpeicher$Datei raenge: ArrayList<engine.RanglisteSpeicher.Zeile>
+engine.RanglisteSpeicher$Zeile p: String
+engine.RanglisteSpeicher$Zeile n: String
+engine.RanglisteSpeicher$Zeile g: String
+engine.RanglisteSpeicher$Zeile k: Int
+engine.RanglisteSpeicher$Zeile v: Double
+engine.RanglisteSpeicher$Zeile q: Double
+engine.RanglisteSpeicher$Zeile u: Double
+engine.RanglisteSpeicher$Zeile z: Int optional
+engine.RanglisteSpeicher$Zeile s: Double optional
+engine.RanglisteSpeicher$Zeile a: Int optional
+engine.RanglisteSpeicher$Zeile w: Double optional
+engine.RedditVorstand$Stand zeit: Long
+engine.RedditVorstand$Stand zahlen: LinkedHashMap<String,Int>
+engine.RedditVorstand$Vorstand staende: ArrayList<engine.RedditVorstand.Stand> optional
+engine.Reisehinweise$AaStand abgerufen: Long
+engine.Reisehinweise$AaStand warnung: LinkedHashSet<String>
+engine.Reisehinweise$AaStand teilwarnung: LinkedHashSet<String>
+engine.Reisehinweise$UsStand abgerufen: Long
+engine.Reisehinweise$UsStand stufen: LinkedHashMap<String,Int>
+engine.Revisionen$Eingabe periode: String
+engine.Revisionen$Eingabe jahrEnde: String optional
+engine.Revisionen$Eingabe waehrung: String optional
+engine.Revisionen$Eingabe analysten: Int? optional
+engine.Revisionen$Eingabe heute: Double? optional
+engine.Revisionen$Eingabe vor7: Double? optional
+engine.Revisionen$Eingabe vor30: Double? optional
+engine.Revisionen$Eingabe vor60: Double? optional
+engine.Revisionen$Eingabe vor90: Double? optional
+engine.Revisionen$Eingabe hoch7: Int? optional
+engine.Revisionen$Eingabe hoch30: Int? optional
+engine.Revisionen$Eingabe runter7: Int? optional
+engine.Revisionen$Eingabe runter30: Int? optional
+engine.Sanktionen$OsStand abgerufen: Long
+engine.Sanktionen$OsStand laender: LinkedHashMap<String,Int>
+engine.Spannungen$Wert abgerufen: Long
+engine.Spannungen$Wert id: String
+engine.Spannungen$Wert artikel: Int
+engine.Spannungen$Wert faktor: Double
+engine.Spannungen$Wert bis: Int
+engine.Steuerland$Datei v: Int optional
+engine.Steuerland$Datei stand: String optional
+engine.Steuerland$Datei jahre: LinkedHashMap<String,LinkedHashMap<String,engine.Steuerland.Eintrag>> optional
+engine.Steuerland$Eintrag kurs: Double optional
+engine.Steuerland$Eintrag kursKurz: Double? optional
+engine.Steuerland$Eintrag frist: Int? optional
+engine.Steuerland$Eintrag nachFrist: Double optional
+engine.Steuerland$Eintrag kursAnteil: Double optional
+engine.Steuerland$Eintrag ertrag: Double optional
+engine.Steuerland$Eintrag ertragAnteil: Double optional
+engine.Steuerland$Eintrag fbKurs: Double optional
+engine.Steuerland$Eintrag fbErtrag: Double optional
+engine.Steuerland$Eintrag fbW: String optional
+engine.Steuerland$Eintrag vortrag: Boolean optional
+engine.Steuerland$Eintrag verlustErtrag: Boolean optional
+engine.Steuerland$Eintrag verlustAnteil: Double optional
+engine.Steuerland$Eintrag kryptoSatz: Double? optional
+engine.Steuerland$Eintrag kryptoFrist: Int? optional
+engine.Steuerland$Eintrag variabel: String optional
+engine.Steuerland$Eintrag qst: Boolean optional
+engine.Steuerland$Eintrag vorab: Double? optional
+engine.Steuerland$Eintrag broker: Boolean optional
+engine.Steuerland$Eintrag begriff: String optional
+engine.Steuerland$Eintrag devArt: String? optional
+engine.Steuerland$Eintrag devFrist: Int? optional
+engine.Steuerland$Eintrag devFreigrenze: Double optional
+engine.Steuerland$Eintrag devAusnahme: Double optional
+engine.Steuerland$Eintrag cfdArt: String? optional
+engine.Steuerland$Eintrag cfdVerlustBeschraenkt: Boolean optional
+engine.Steuerland$Eintrag devSatz: Double? optional
+engine.Steuerland$Eintrag cfdSatz: Double? optional
+engine.Steuerland$Eintrag anleiheKursSatz: Double? optional
+engine.Steuerland$Eintrag anleiheKuponSatz: Double? optional
+engine.Steuerland$Eintrag beginnM: Int optional
+engine.Steuerland$Eintrag beginnT: Int optional
+engine.Steuerland$Eintrag pauschal: engine.Steuerland.Pauschal? optional
+engine.Steuerland$Eintrag anleiheKupon: String optional
+engine.Steuerland$Eintrag anleiheKurs: String optional
+engine.Steuerland$Eintrag anleiheStueckzinsenAbzug: Boolean optional
+engine.Steuerland$Eintrag anleiheKuponFrei: ArrayList<String> optional
+engine.Steuerland$Eintrag anleiheKursFrei: ArrayList<String> optional
+engine.Steuerland$Eintrag belegt: String optional
+engine.Steuerland$Eintrag quelle: ArrayList<String> optional
+engine.Steuerland$Eintrag stand: String optional
+engine.Steuerland$Eintrag de: String optional
+engine.Steuerland$Eintrag en: String optional
+engine.Steuerland$Pauschal rendite: Double optional
+engine.Steuerland$Pauschal satz: Double optional
+engine.Steuerland$Pauschal freibetrag: Double optional
+engine.Steuerwerte$Datei v: Int optional
+engine.Steuerwerte$Datei stand: String optional
+engine.Steuerwerte$Datei jahre: LinkedHashMap<String,engine.Steuerwerte.Jahr> optional
+engine.Steuerwerte$Jahr abgeltung: Double? optional
+engine.Steuerwerte$Jahr soli: Double? optional
+engine.Steuerwerte$Jahr pauschbetrag: Double? optional
+engine.Steuerwerte$Jahr pauschbetragPaar: Double? optional
+engine.Steuerwerte$Jahr basiszins: Double? optional
+engine.Steuerwerte$Jahr grundfreibetrag: Double? optional
+engine.Steuerwerte$Jahr tarif: ArrayList?<engine.Steuerwerte.Zone> optional
+engine.Steuerwerte$Jahr soliFreigrenze: Double? optional
+engine.Steuerwerte$Jahr soliFreigrenzePaar: Double? optional
+engine.Steuerwerte$Zone bis: Double? optional
+engine.Steuerwerte$Zone ab: Double optional
+engine.Steuerwerte$Zone a: Double optional
+engine.Steuerwerte$Zone b: Double optional
+engine.Steuerwerte$Zone c: Double optional
+engine.Steuerwerte$Zone satz: Double optional
+engine.Steuerwerte$Zone abzug: Double optional
+engine.Struktur$Aktivist name: String
+engine.Struktur$Aktivist aktuell: engine.Struktur.Verlauf
+engine.Struktur$Aktivist verlauf: ArrayList<engine.Struktur.Verlauf> optional
+engine.Struktur$Beleg name: String
+engine.Struktur$Beleg url: String? optional
+engine.Struktur$Beleg stand: String optional
+engine.Struktur$Beschluss titel: String
+engine.Struktur$Beschluss art: String
+engine.Struktur$Beschluss fuer: Double
+engine.Struktur$Beschluss gegen: Double
+engine.Struktur$Beschluss enthaltung: Double optional
+engine.Struktur$Beschluss broker: Double optional
+engine.Struktur$Buendel version: Int optional
+engine.Struktur$Buendel eintraege: ArrayList<engine.Struktur.Sonderfall> optional
+engine.Struktur$Datei werte: LinkedHashMap<String,engine.Struktur.Eintrag> optional
+engine.Struktur$Eintrag abgerufen: Long optional
+engine.Struktur$Eintrag cik: String optional
+engine.Struktur$Eintrag ergebnis: engine.Struktur.Ergebnis? optional
+engine.Struktur$Ergebnis firma: String optional
+engine.Struktur$Ergebnis gattungen: ArrayList<engine.Struktur.Gattung> optional
+engine.Struktur$Ergebnis halter: ArrayList<engine.Struktur.Halter> optional
+engine.Struktur$Ergebnis belege: ArrayList<engine.Struktur.Beleg> optional
+engine.Struktur$Ergebnis flags: ArrayList<String> optional
+engine.Struktur$Ergebnis mutter: String optional
+engine.Struktur$Ergebnis notizen: ArrayList<engine.Struktur.Text> optional
+engine.Struktur$Ergebnis stand: String optional
+engine.Struktur$Ergebnis veraltet: Boolean optional
+engine.Struktur$Ergebnis gepflegt: Boolean optional
+engine.Struktur$Ergebnis versammlungen: ArrayList<engine.Struktur.Versammlung> optional
+engine.Struktur$Ergebnis aktivisten: ArrayList<engine.Struktur.Aktivist> optional
+engine.Struktur$Ergebnis geprueft: ArrayList<String> optional
+engine.Struktur$Gattung id: String
+engine.Struktur$Gattung titel: String
+engine.Struktur$Gattung kuerzel: String optional
+engine.Struktur$Gattung symbole: ArrayList<String> optional
+engine.Struktur$Gattung isin: String optional
+engine.Struktur$Gattung art: String optional
+engine.Struktur$Gattung stimmen: Double? optional
+engine.Struktur$Gattung aktien: Double? optional
+engine.Struktur$Gattung gewicht: Double optional
+engine.Struktur$Gattung wirtschaftlich: Boolean optional
+engine.Struktur$Gattung boerse: Boolean optional
+engine.Struktur$Gattung stimmenAnteil: Double? optional
+engine.Struktur$Gattung kapitalAnteil: Double? optional
+engine.Struktur$Gattung ads: Double? optional
+engine.Struktur$Gattung basis: String? optional
+engine.Struktur$Gattung dividende: engine.Struktur.Text? optional
+engine.Struktur$Gattung board: engine.Struktur.Text? optional
+engine.Struktur$Gattung notizen: ArrayList<engine.Struktur.Text> optional
+engine.Struktur$Gattung beleg: Int optional
+engine.Struktur$Halter name: String
+engine.Struktur$Halter art: String
+engine.Struktur$Halter kapital: Double? optional
+engine.Struktur$Halter stimmen: Double? optional
+engine.Struktur$Halter gattung: String? optional
+engine.Struktur$Halter klasse: Double? optional
+engine.Struktur$Halter klassen: LinkedHashMap<String,Double> optional
+engine.Struktur$Halter notiz: engine.Struktur.Text? optional
+engine.Struktur$Halter aktivist: Boolean optional
+engine.Struktur$Halter beleg: Int optional
+engine.Struktur$Sonderfall id: String
+engine.Struktur$Sonderfall symbole: ArrayList<String> optional
+engine.Struktur$Sonderfall isins: ArrayList<String> optional
+engine.Struktur$Sonderfall ciks: ArrayList<String> optional
+engine.Struktur$Sonderfall stand: String optional
+engine.Struktur$Sonderfall ablauf: String optional
+engine.Struktur$Sonderfall eintrag: engine.Struktur.Ergebnis optional
+engine.Struktur$Text de: String
+engine.Struktur$Text en: String
+engine.Struktur$Verlauf tag: String
+engine.Struktur$Verlauf prozent: Double? optional
+engine.Struktur$Verlauf absicht: ArrayList<String> optional
+engine.Struktur$Verlauf beleg: Int optional
+engine.Struktur$Versammlung tag: String
+engine.Struktur$Versammlung beschluesse: ArrayList<engine.Struktur.Beschluss>
+engine.Struktur$Versammlung beleg: Int optional
+engine.Taetigkeit$Eintrag s: String? optional
+engine.Taetigkeit$Eintrag t: String? optional
+engine.Taetigkeit$Eintrag z: Long optional
+engine.Tagesrueckblick$Archiv tage: ArrayList<engine.Tagesrueckblick.Rueckblick> optional
+engine.Tagesrueckblick$Bewegung symbol: String
+engine.Tagesrueckblick$Bewegung name: String
+engine.Tagesrueckblick$Bewegung prozent: Double
+engine.Tagesrueckblick$Bewegung betrag: Double
+engine.Tagesrueckblick$Bewegung grund: engine.Tagesrueckblick.Nachricht? optional
+engine.Tagesrueckblick$Bewegung markt: String? optional
+engine.Tagesrueckblick$Bewegung marktAenderung: Double? optional
+engine.Tagesrueckblick$Bewegung sigma: Double? optional
+engine.Tagesrueckblick$Bewegung art: String? optional
+engine.Tagesrueckblick$Markt schluessel: String
+engine.Tagesrueckblick$Markt aenderung: Double
+engine.Tagesrueckblick$Nachricht titel: String
+engine.Tagesrueckblick$Nachricht quelle: String
+engine.Tagesrueckblick$Nachricht link: String
+engine.Tagesrueckblick$Nachricht zeit: Long
+engine.Tagesrueckblick$Rueckblick tag: Long
+engine.Tagesrueckblick$Rueckblick erstellt: Long
+engine.Tagesrueckblick$Rueckblick markt: ArrayList<engine.Tagesrueckblick.Markt> optional
+engine.Tagesrueckblick$Rueckblick depotWert: Double optional
+engine.Tagesrueckblick$Rueckblick depotAenderung: Double optional
+engine.Tagesrueckblick$Rueckblick depotProzent: Double? optional
+engine.Tagesrueckblick$Rueckblick bewegungen: ArrayList<engine.Tagesrueckblick.Bewegung> optional
+engine.Tagesrueckblick$Rueckblick nachrichten: ArrayList<engine.Tagesrueckblick.Nachricht> optional
+engine.Tagesrueckblick$Rueckblick vorlaeufig: Boolean optional
+engine.Tagesrueckblick$Rueckblick branchen: ArrayList<engine.Tagesrueckblick.Markt> optional
+engine.Tagesrueckblick$Rueckblick gewinner: ArrayList<engine.Tagesrueckblick.Spitze> optional
+engine.Tagesrueckblick$Rueckblick verlierer: ArrayList<engine.Tagesrueckblick.Spitze> optional
+engine.Tagesrueckblick$Rueckblick merkliste: ArrayList<engine.Tagesrueckblick.Spitze> optional
+engine.Tagesrueckblick$Rueckblick nachtraeglich: Boolean optional
+engine.Tagesrueckblick$Spitze symbol: String
+engine.Tagesrueckblick$Spitze name: String
+engine.Tagesrueckblick$Spitze prozent: Double
+engine.Tagesrueckblick$Spitze grund: engine.Tagesrueckblick.Nachricht? optional
+engine.TendenzRueckblick$Datei stand: String optional
+engine.TendenzRueckblick$Datei schwelle: Double optional
+engine.TendenzRueckblick$Datei signale: LinkedHashMap<String,engine.TendenzRueckblick.Signal> optional
+engine.TendenzRueckblick$Signal status: String
+engine.TendenzRueckblick$Signal einheit: String optional
+engine.TendenzRueckblick$Signal instrument: String optional
+engine.TendenzRueckblick$Signal von: String optional
+engine.TendenzRueckblick$Signal bis: String optional
+engine.TendenzRueckblick$Signal gruppen: LinkedHashMap<String,ArrayList<engine.TendenzRueckblick.Zeitraum>> optional
+engine.TendenzRueckblick$Zeitraum wochen: Int
+engine.TendenzRueckblick$Zeitraum n: Int
+engine.TendenzRueckblick$Zeitraum unabhaengig: Int
+engine.TendenzRueckblick$Zeitraum treffer: Double
+engine.TendenzRueckblick$Zeitraum grund: Double
+engine.TendenzRueckblick$Zeitraum mittel: Double
+engine.TendenzRueckblick$Zeitraum t: Double
+engine.TendenzRueckblick$Zeitraum tUnabhaengig: Double
+engine.TendenzRueckblick$Zeitraum haelften: ArrayList<Double> optional
+engine.TendenzRueckblick$Zeitraum belegt: Boolean optional
+engine.TendenzRueckblick$Zeitraum grundMittel: Double optional
+engine.Ton$Wert abgerufen: Long
+engine.Ton$Wert tage: ArrayList<Int>
+engine.Ton$Wert ton: ArrayList<Double>
+engine.Trendverlauf$Archiv tage: LinkedHashMap<String,LinkedHashMap<Long,LinkedHashMap<String,Int>>> optional
+engine.Trendverlauf$Archiv namen: LinkedHashMap<String,String> optional
+engine.Trendverlauf$Archiv abgerufen: LinkedHashMap<String,Long> optional
+engine.Wahlen$Datum jahr: Int
+engine.Wahlen$Datum monat: Int optional
+engine.Wahlen$Datum tag: Int optional
+engine.Wahlen$Stand abgerufen: Long
+engine.Wahlen$Stand laender: LinkedHashMap<String,engine.Wahlen.Wahl>
+engine.Wahlen$Wahl parlament: engine.Wahlen.Datum? optional
+engine.Wahlen$Wahl praesident: engine.Wahlen.Datum? optional
+engine.WarnRueckblick$Bilanz id: String
+engine.WarnRueckblick$Bilanz ab: Int
+engine.WarnRueckblick$Bilanz auswertbar: Int optional
+engine.WarnRueckblick$Bilanz treffer: Int optional
+engine.WarnRueckblick$Bilanz spanneVon: Int optional
+engine.WarnRueckblick$Bilanz spanneBis: Int optional
+engine.WarnRueckblick$Bilanz auswertbar10: Int optional
+engine.WarnRueckblick$Bilanz treffer10: Int optional
+engine.WarnRueckblick$Bilanz phasen: Int optional
+engine.WarnRueckblick$Bilanz phasenTreffer: Int optional
+engine.WarnRueckblick$Bilanz fehlalarme: Int optional
+engine.WarnRueckblick$Bilanz offen: Int optional
+engine.WarnRueckblick$Bilanz vorlaufMittel: Double? optional
+engine.WarnRueckblick$Bilanz vorlaufMin: Double? optional
+engine.WarnRueckblick$Bilanz vorlaufMax: Double? optional
+engine.WarnRueckblick$Bilanz zeitAnteil: Double optional
+engine.WarnRueckblick$Bilanz folgen: engine.WarnRueckblick.Rechnung? optional
+engine.WarnRueckblick$Bilanz halten: engine.WarnRueckblick.Rechnung? optional
+engine.WarnRueckblick$Bilanz kurveAb: Int optional
+engine.WarnRueckblick$Bilanz lagen: ArrayList<Int> optional
+engine.WarnRueckblick$Bilanz phasenListe: ArrayList<Int> optional
+engine.WarnRueckblick$Datei stand: String
+engine.WarnRueckblick$Datei datenBis: String
+engine.WarnRueckblick$Datei kosten: Double
+engine.WarnRueckblick$Datei zeichen: ArrayList<engine.WarnRueckblick.ZeichenInfo>
+engine.WarnRueckblick$Datei fehlend: ArrayList<engine.WarnRueckblick.Fehlt>
+engine.WarnRueckblick$Datei indizes: ArrayList<engine.WarnRueckblick.IndexErgebnis>
+engine.WarnRueckblick$Datei ketten: ArrayList<engine.WarnRueckblick.Kette> optional
+engine.WarnRueckblick$Datei version: Int optional
+engine.WarnRueckblick$Ereignis stufe: Int
+engine.WarnRueckblick$Ereignis hoch: Int
+engine.WarnRueckblick$Ereignis tief: Int
+engine.WarnRueckblick$Ereignis tiefe: Double
+engine.WarnRueckblick$Ereignis erholt: Int? optional
+engine.WarnRueckblick$Ereignis stand: LinkedHashMap<String,String> optional
+engine.WarnRueckblick$Fehlt id: String
+engine.WarnRueckblick$Fehlt grund: String
+engine.WarnRueckblick$IndexErgebnis id: String
+engine.WarnRueckblick$IndexErgebnis von: Int
+engine.WarnRueckblick$IndexErgebnis bis: Int
+engine.WarnRueckblick$IndexErgebnis ereignisse: ArrayList<engine.WarnRueckblick.Ereignis>
+engine.WarnRueckblick$IndexErgebnis zeichen: ArrayList<engine.WarnRueckblick.Bilanz>
+engine.WarnRueckblick$IndexErgebnis kurvenTage: ArrayList<Int>
+engine.WarnRueckblick$Kette hoch: String
+engine.WarnRueckblick$Kette de: String
+engine.WarnRueckblick$Kette en: String
+engine.WarnRueckblick$Kette quelle: String
+engine.WarnRueckblick$Rechnung rendite: Double
+engine.WarnRueckblick$Rechnung maxRueck: Double
+engine.WarnRueckblick$Rechnung wechsel: Int
+engine.WarnRueckblick$Rechnung ende: Double
+engine.WarnRueckblick$ZeichenInfo id: String
+engine.WarnRueckblick$ZeichenInfo gruppe: String
+engine.WarnRueckblick$ZeichenInfo warnAb: Int
+engine.WarnRueckblick$ZeichenInfo verzug: Int
+engine.WarnRueckblick$ZeichenInfo ersatz: Boolean optional
+engine.WarnRueckblick$ZeichenInfo revidiert: Boolean optional
+engine.WarnRueckblick$ZeichenInfo eigeneRegel: Boolean optional
+engine.Weisheiten$Balken k: String
+engine.Weisheiten$Balken w: Double
+engine.Weisheiten$Balken f: String optional
+engine.Weisheiten$Balken ton: String optional
+engine.Weisheiten$Datei stand: String
+engine.Weisheiten$Datei karten: ArrayList<engine.Weisheiten.Karte>
+engine.Weisheiten$Karte id: String
+engine.Weisheiten$Karte urteil: enum[STIMMT|HAENGT_AB|STIMMT_NICHT|OFFEN]
+engine.Weisheiten$Karte art: enum[RENDITE|ANTEIL|PUNKTE|KEINE]
+engine.Weisheiten$Karte z: ArrayList<Double>
+engine.Weisheiten$Karte f: String
+engine.Weisheiten$Karte balken: ArrayList<engine.Weisheiten.Balken> optional
+engine.Weisheiten$Karte reihe: ArrayList<Double> optional
+engine.Weisheiten$Karte von: Int optional
+engine.Weisheiten$Karte bis: Int optional
+engine.WeltMeldung$Gemerkt tag: Long optional
+engine.WeltMeldung$Gemerkt ids: LinkedHashMap<String,Long> optional
+engine.WeltRezession$Daten abgerufen: Long optional
+engine.WeltRezession$Daten zinskurve: engine.WeltRezession.Wert? optional
+engine.WeltRezession$Daten sahm: engine.WeltRezession.Wert? optional
+engine.WeltRezession$Daten wahrscheinlichkeit: engine.WeltRezession.Wert? optional
+engine.WeltRezession$Wert tag: Long
+engine.WeltRezession$Wert wert: Double
+engine.Weltbank$Reihe kennung: String
+engine.Weltbank$Reihe abgerufen: Long
+engine.Weltbank$Reihe werte: LinkedHashMap<String,engine.Weltbank.Wert>
+engine.Weltbank$Wert jahr: Int
+engine.Weltbank$Wert wert: Double
+engine.WirktDas$Cluster stand: String
+engine.WirktDas$Cluster ab: String
+engine.WirktDas$Cluster halten: Int
+engine.WirktDas$Cluster fenster: Int
+engine.WirktDas$Cluster mindest: Int
+engine.WirktDas$Cluster cluster: Int
+engine.WirktDas$Cluster ausgewertet: Int
+engine.WirktDas$Cluster ohneKurse: Int optional
+engine.WirktDas$Cluster offen: Int optional
+engine.WirktDas$Cluster rendite: Double
+engine.WirktDas$Cluster index: Double
+engine.WirktDas$Cluster median: Double
+engine.WirktDas$Cluster indexMedian: Double
+engine.WirktDas$Cluster treffer: Double
+engine.WirktDas$Cluster schlechtester: engine.WirktDas.Extrem
+engine.WirktDas$Cluster bester: engine.WirktDas.Extrem
+engine.WirktDas$Cluster jahre: ArrayList<engine.WirktDas.ClusterJahr>
+engine.WirktDas$Cluster kurve: ArrayList<ArrayList<Double>>
+engine.WirktDas$ClusterJahr j: Int
+engine.WirktDas$ClusterJahr n: Int
+engine.WirktDas$ClusterJahr r: Double
+engine.WirktDas$ClusterJahr i: Double
+engine.WirktDas$ClusterJahr t: Double
+engine.WirktDas$Datei format: Int optional
+engine.WirktDas$Datei eintraege: ArrayList<engine.WirktDas.Put> optional
+engine.WirktDas$Extrem k: String
+engine.WirktDas$Extrem f: String
+engine.WirktDas$Extrem r: Double
+engine.WirktDas$Ipo quelle: String optional
+engine.WirktDas$Ipo jahre: ArrayList<engine.WirktDas.IpoJahr>
+engine.WirktDas$IpoJahr j: Int
+engine.WirktDas$IpoJahr n: Int
+engine.WirktDas$IpoJahr t1: Double
+engine.WirktDas$IpoJahr neg: Double
+engine.WirktDas$IpoJahr j1: Double? optional
+engine.WirktDas$IpoJahr j3: Double? optional
+engine.WirktDas$IpoJahr m3: Double? optional
+engine.WirktDas$Put s: String
+engine.WirktDas$Put am: Long
+engine.WirktDas$Put verfall: Long
+engine.WirktDas$Put strike: Double
+engine.WirktDas$Put praemie: Double
+engine.WirktDas$Put kurs: Double
+engine.WirktDas$Put jahr: Double
+engine.WirktDas$Put schluss: Double? optional
+engine.ZeichenPunkt t: Long
+engine.ZeichenPunkt p: Double
+engine.ZeichenRueckblick$Alarm id: String
+engine.ZeichenRueckblick$Alarm ab: Int
+engine.ZeichenRueckblick$Alarm phasen: Int optional
+engine.ZeichenRueckblick$Alarm mitBoden: Int optional
+engine.ZeichenRueckblick$Alarm fehlalarme: Int optional
+engine.ZeichenRueckblick$Alarm offen: Int optional
+engine.ZeichenRueckblick$Alarm boeden: Int optional
+engine.ZeichenRueckblick$Alarm erfuellt: Int optional
+engine.ZeichenRueckblick$Alarm zeit: Double optional
+engine.ZeichenRueckblick$Datei stand: String
+engine.ZeichenRueckblick$Datei von: Int
+engine.ZeichenRueckblick$Datei bis: Int
+engine.ZeichenRueckblick$Datei schwellen: ArrayList<Double> optional
+engine.ZeichenRueckblick$Datei boeden: ArrayList<engine.ZeichenRueckblick.Tief>
+engine.ZeichenRueckblick$Datei alarme: ArrayList<engine.ZeichenRueckblick.Alarm> optional
+engine.ZeichenRueckblick$Datei blasen: ArrayList<engine.ZeichenRueckblick.Hoch>
+engine.ZeichenRueckblick$Datei version: Int optional
+engine.ZeichenRueckblick$Hoch hoch: Int
+engine.ZeichenRueckblick$Hoch tief: Int
+engine.ZeichenRueckblick$Hoch rueckgang: Double
+engine.ZeichenRueckblick$Hoch werte: ArrayList<engine.ZeichenRueckblick.Wert> optional
+engine.ZeichenRueckblick$Tief hoch: Int
+engine.ZeichenRueckblick$Tief tief: Int
+engine.ZeichenRueckblick$Tief rueckgang: Double
+engine.ZeichenRueckblick$Tief danach: Double? optional
+engine.ZeichenRueckblick$Tief werte: ArrayList<engine.ZeichenRueckblick.Wert> optional
+engine.ZeichenRueckblick$Wert id: String
+engine.ZeichenRueckblick$Wert wert: Double
+engine.ZeichenRueckblick$Wert zusatz: Double? optional
+engine.Zeichnung art: String
+engine.Zeichnung t1: Long
+engine.Zeichnung p1: Double
+engine.Zeichnung t2: Long optional
+engine.Zeichnung p2: Double optional
+engine.Zeichnung text: String optional
+engine.Zeichnung punkte: ArrayList<engine.ZeichenPunkt> optional
+engine.Zufallsdepots$Verteilung anzahl: Int
+engine.Zufallsdepots$Verteilung groesse: Int
+engine.Zufallsdepots$Verteilung startwert: Long
+engine.Zufallsdepots$Verteilung monate: Int
+engine.Zufallsdepots$Verteilung auswahl: Double
+engine.Zufallsdepots$Verteilung besserAls: Double
+engine.Zufallsdepots$Verteilung quantile: ArrayList<Double>
+engine.Zufallsdepots$Verteilung auswahlNetto: Double? optional
+engine.Zufallsdepots$Verteilung besserAlsNetto: Double? optional
+market.Abrufkontingent$Eintrag t: Long
+market.Abrufkontingent$Eintrag n: Long
+market.AchtK$DealDoc vereinbarung: Boolean
+market.AchtK$DealDoc abschluss: Boolean
+market.AchtK$DealDoc gegenseite: String?
+market.AchtK$DealDoc preis: Double?
+market.AchtK$Detail unterart: enum[ANGEDROHT|REGEL|BESCHLOSSEN|WECHSEL|ENTWARNUNG] optional
+market.AchtK$Detail grund: enum[BERICHT|KURS|EIGENKAPITAL|AUSSCHUSS|VERSAMMLUNG] optional
+market.AchtK$Detail berichte: ArrayList<String> optional
+market.AchtK$Detail frist: String optional
+market.AchtK$Detail person: String optional
+market.AchtK$Detail ereignis: enum[RUECKTRITT|ENTLASSUNG|ABGANG|PRUEFER_RUECKTRITT|PRUEFER_ENTLASSUNG|PRUEFER_NEU] optional
+market.AchtK$Detail sofort: Boolean optional
+market.AchtK$Detail wirksam: String optional
+market.AchtK$Detail nachfolge: Boolean? optional
+market.AchtK$Detail pruefer: String optional
+market.AchtK$Detail neuerPruefer: String optional
+market.AchtK$Detail streit: Boolean optional
+market.AchtK$Detail maengel: Boolean optional
+market.AchtK$Detail jahrVon: Int optional
+market.AchtK$Detail jahrBis: Int optional
+market.AchtK$Detail kapitel: Int optional
+market.AchtK$Detail betrag: Double optional
+market.AchtK$Detail form: String optional
+market.AchtK$Detail anzahl: Int optional
+market.AchtK$Detail nachgereicht: Boolean optional
+market.AchtK$Detail ernst: Boolean optional
+market.AchtK$Detail routine: Boolean optional
+market.AchtK$Detail reverse: Boolean optional
+market.AchtK$Detail umkehr: Int optional
+market.AchtKAbruf$Gelesen rollen: LinkedHashMap<String,enum[KEINE|CEO|CFO|CEO_CFO|UNBEKANNT]> optional
+market.AchtKAbruf$Gelesen deals: LinkedHashMap<String,market.AchtK.DealDoc> optional
+market.AchtKAbruf$Gelesen details: LinkedHashMap<String,market.AchtK.Detail> optional
+market.AchtKAbruf$Gelesen stand: Int optional
+market.AdvManager$Eintrag cik: String
+market.AdvManager$Eintrag crd: String
+market.AdvManager$Eintrag sec: String
+market.AdvManager$Eintrag name: String
+market.AdvManager$Eintrag raum: Double optional
+market.AdvManager$Eintrag kunden: Int optional
+market.AdvManager$Eintrag mitarbeiter: Int optional
+market.AdvManager$Eintrag ort: String optional
+market.AdvManager$Eintrag land: String optional
+market.AdvManager$Eintrag tag: String optional
+market.AdvManager$Eintrag treffer: String optional
+market.AdvManager$Stand datei: String optional
+market.AdvManager$Stand abgerufen: Long optional
+market.AdvManager$Stand ziele: ArrayList<String> optional
+market.AdvManager$Stand eintraege: LinkedHashMap<String,market.AdvManager.Eintrag> optional
+market.AuslandStrom$Datei eintraege: LinkedHashMap<String,market.AuslandStrom.Eintrag> optional
+market.AuslandStrom$Datei leerBis: LinkedHashMap<String,Long> optional
+market.AuslandStrom$Datei stand: Int optional
+market.AuslandStrom$Eintrag accession: String
+market.AuslandStrom$Eintrag form: String
+market.AuslandStrom$Eintrag tag: String
+market.AuslandStrom$Eintrag datei: String
+market.AuslandStrom$Eintrag arten: ArrayList<String> optional
+market.Bafin$Anteil e: String
+market.Bafin$Anteil es: String optional
+market.Bafin$Anteil m: String
+market.Bafin$Anteil ms: String optional
+market.Bafin$Anteil ml: String optional
+market.Bafin$Anteil s: Double? optional
+market.Bafin$Anteil inst: Double? optional
+market.Bafin$Anteil summe: Double? optional
+market.Bafin$Anteil d: String optional
+market.Bafin$Datei stand: String optional
+market.Bafin$Datei quelle: String optional
+market.Bafin$Datei eigengeschaefte: ArrayList<market.Bafin.Geschaeft> optional
+market.Bafin$Datei stimmrechte: ArrayList<market.Bafin.Anteil> optional
+market.Bafin$Datei abgerufen: Long optional
+market.Bafin$Datei lueckeVon: String optional
+market.Bafin$Datei lueckeBis: String optional
+market.Bafin$Datei offen: ArrayList<String> optional
+market.Bafin$Datei nachholVon: String optional
+market.Bafin$Datei stimmrechteAbgerufen: Long optional
+market.Bafin$Geschaeft id: String
+market.Bafin$Geschaeft pid: String optional
+market.Bafin$Geschaeft isin: String optional
+market.Bafin$Geschaeft e: String
+market.Bafin$Geschaeft p: String
+market.Bafin$Geschaeft r: String optional
+market.Bafin$Geschaeft i: String optional
+market.Bafin$Geschaeft art: String optional
+market.Bafin$Geschaeft d: String
+market.Bafin$Geschaeft o: String optional
+market.Bafin$Geschaeft v: String optional
+market.Bafin$Geschaeft k: String? optional
+market.Bafin$Geschaeft preis: Double? optional
+market.Bafin$Geschaeft vol: Double? optional
+market.Bafin$Geschaeft w: String optional
+market.Bafin$Geschaeft pk: String optional
+market.Behoerden$Entlassung d: String
+market.Behoerden$Entlassung s: String optional
+market.Behoerden$Entlassung n: Int optional
+market.Behoerden$Entlassung o: String optional
+market.Behoerden$Entlassung w: String optional
+market.Behoerden$Entlassung t: String optional
+market.Behoerden$EntlassungDatei format: Int
+market.Behoerden$EntlassungDatei stand: String optional
+market.Behoerden$EntlassungDatei neueste: String optional
+market.Behoerden$EntlassungDatei firmen: LinkedHashMap<String,ArrayList<market.Behoerden.Entlassung>> optional
+market.Behoerden$Lobbying quartale: ArrayList<market.Behoerden.Quartal> optional
+market.Behoerden$Lobbying themen: ArrayList<market.Behoerden.Nennung> optional
+market.Behoerden$Lobbying gesetze: ArrayList<market.Behoerden.Nennung> optional
+market.Behoerden$Lobbying beispiele: ArrayList<String> optional
+market.Behoerden$LobbyingDatei format: Int
+market.Behoerden$LobbyingDatei stand: String optional
+market.Behoerden$LobbyingDatei firmen: LinkedHashMap<String,market.Behoerden.Lobbying> optional
+market.Behoerden$Nennung c: String
+market.Behoerden$Nennung n: Int optional
+market.Behoerden$Quartal j: Int
+market.Behoerden$Quartal q: Int
+market.Behoerden$Quartal b: Long
+market.Behoerden$Quartal f: Int optional
+market.Briefabrufe$SecEintrag abgerufen: Long optional
+market.Briefabrufe$SecEintrag fundstellen: ArrayList<engine.Investorenbriefe.Fundstelle> optional
+market.Briefabrufe$SecStand je: LinkedHashMap<String,market.Briefabrufe.SecEintrag> optional
+market.Briefabrufe$Stand briefe: ArrayList<engine.Investorenbriefe.Brief> optional
+market.Briefabrufe$Stand geprueft: LinkedHashMap<String,Long> optional
+market.Catalog$Data stand: String optional
+market.Catalog$Data aktien: ArrayList<market.Catalog.Stock> optional
+market.Catalog$Data etfs: ArrayList<market.Catalog.Etf> optional
+market.Catalog$Data basiswerte: ArrayList<market.Catalog.Underlying> optional
+market.Catalog$Data ipos: market.Catalog.Ipos optional
+market.Catalog$Etf s: String
+market.Catalog$Etf n: String
+market.Catalog$Etf a: String optional
+market.Catalog$Etf isin: String optional
+market.Catalog$Etf i: String optional
+market.Catalog$Etf r: String optional
+market.Catalog$Etf x: String? optional
+market.Catalog$Etf ter: Double? optional
+market.Catalog$Etf d: String optional
+market.Catalog$IpoDone s: String
+market.Catalog$IpoDone name: String
+market.Catalog$IpoDone boerse: String optional
+market.Catalog$IpoDone datum: String optional
+market.Catalog$IpoDone preis: Double? optional
+market.Catalog$IpoDone waehrung: String optional
+market.Catalog$IpoDone text_de: String optional
+market.Catalog$IpoDone text_en: String optional
+market.Catalog$IpoDone i: String optional
+market.Catalog$IpoDone c: String optional
+market.Catalog$IpoDone quelle: String optional
+market.Catalog$IpoUpcoming name: String
+market.Catalog$IpoUpcoming text_de: String optional
+market.Catalog$IpoUpcoming text_en: String optional
+market.Catalog$IpoUpcoming zeitraum_de: String optional
+market.Catalog$IpoUpcoming zeitraum_en: String optional
+market.Catalog$IpoUpcoming quelle: String optional
+market.Catalog$Ipos stand: String optional
+market.Catalog$Ipos bevorstehend: ArrayList<market.Catalog.IpoUpcoming> optional
+market.Catalog$Ipos abgeschlossen: ArrayList<market.Catalog.IpoDone> optional
+market.Catalog$Stock s: String
+market.Catalog$Stock n: String
+market.Catalog$Stock c: String optional
+market.Catalog$Stock i: String optional
+market.Catalog$Stock x: ArrayList<String> optional
+market.Catalog$Stock w: String optional
+market.Catalog$Underlying s: String
+market.Catalog$Underlying n_de: String
+market.Catalog$Underlying n_en: String
+market.Catalog$Underlying k: String
+market.Catalog$Underlying r: String optional
+market.Catalog$Underlying c: String optional
+market.Catalog$Underlying w: String optional
+market.CopyRepository$G i: String
+market.CopyRepository$G w: String
+market.CopyRepository$G k: String? optional
+market.CopyRepository$G t: String
+market.CopyRepository$G a: String
+market.CopyRepository$G d: Long
+market.CopyRepository$G g: Long
+market.CopyRepository$G v: Long
+market.CopyRepository$G b: Long? optional
+market.CopyRepository$G bs: String optional
+market.DepotKurveCodec$Dto s: Long
+market.DepotKurveCodec$Dto e: Long
+market.DepotKurveCodec$Dto t: ArrayList<Long>
+market.DepotKurveCodec$Dto c: ArrayList<Double>
+market.EsefRueckfall$Stand abgerufen: Long optional
+market.EsefRueckfall$Stand ende: String optional
+market.EsefRueckfall$Stand waehrung: String optional
+market.EsefRueckfall$Stand umsatz: Double? optional
+market.EsefRueckfall$Stand gewinn: Double? optional
+market.EsefRueckfall$Stand eigenkapital: Double? optional
+market.EsefRueckfall$Stand schulden: Double? optional
+market.EsefRueckfall$Stand leer: Boolean optional
+market.EtfRueckwaertsAbruf$Datei v: Int optional
+market.EtfRueckwaertsAbruf$Datei etfs: LinkedHashMap<String,market.EtfRueckwaertsAbruf.Eintrag> optional
+market.EtfRueckwaertsAbruf$Datei gesperrtBis: Long optional
+market.EtfRueckwaertsAbruf$Eintrag t: Long
+market.EtfRueckwaertsAbruf$Eintrag n: String
+market.EtfRueckwaertsAbruf$Eintrag p: ArrayList<market.EtfRueckwaertsAbruf.Position> optional
+market.EtfRueckwaertsAbruf$Position s: String
+market.EtfRueckwaertsAbruf$Position g: Double
+market.EuInsider$Datei stand: String optional
+market.EuInsider$Datei quelle: String optional
+market.EuInsider$Datei geschaefte: ArrayList<market.EuInsider.Geschaeft> optional
+market.EuInsider$Datei abgerufen: Long optional
+market.EuInsider$Datei land: String optional
+market.EuInsider$Datei gelesen: ArrayList<String> optional
+market.EuInsider$Datei je: LinkedHashMap<String,String> optional
+market.EuInsider$Datei lueckeVon: String optional
+market.EuInsider$Datei lueckeBis: String optional
+market.EuInsider$Datei nachholVon: String optional
+market.EuInsider$Geschaeft e: String
+market.EuInsider$Geschaeft isin: String
+market.EuInsider$Geschaeft p: String
+market.EuInsider$Geschaeft fuer: String optional
+market.EuInsider$Geschaeft r: String optional
+market.EuInsider$Geschaeft t: String optional
+market.EuInsider$Geschaeft i: String optional
+market.EuInsider$Geschaeft art: String optional
+market.EuInsider$Geschaeft d: String
+market.EuInsider$Geschaeft v: String optional
+market.EuInsider$Geschaeft n: Double optional
+market.EuInsider$Geschaeft preis: Double optional
+market.EuInsider$Geschaeft wert: Double optional
+market.EuInsider$Geschaeft w: String optional
+market.EuInsider$Geschaeft o: String optional
+market.EuInsider$Geschaeft id: String optional
+market.EuInsider$Geschaeft q: String optional
+market.EuInsider$Geschaeft c: String optional
+market.EuInsider$Geschaeft pk: String optional
+market.EuInsider$Geschaeft fk: String optional
+market.FirmaGeschichte$Daten abgerufen: Long optional
+market.FirmaGeschichte$Daten kennung: String optional
+market.FirmaGeschichte$Daten ereignisse: ArrayList<market.FirmaGeschichte.Ereignis> optional
+market.FirmaGeschichte$Ereignis art: enum[GRUENDUNG|BOERSENGANG|VORGAENGER|NACHFOLGER|EIGNER|MUTTER|MUTTER_ENDE|NEUE_TOCHTER|TOCHTER_ENDE|NAME|KUERZEL|SITZ|CEO|SPLIT|AUFLOESUNG|DEAL_ANGEKUENDIGT|DEAL_ANGEBOT|DEAL_ABGESCHLOSSEN|FUEHRUNG|INSOLVENZ|INDEX_AUFNAHME|INDEX_STREICHUNG]
+market.FirmaGeschichte$Ereignis tag: String
+market.FirmaGeschichte$Ereignis a: String optional
+market.FirmaGeschichte$Ereignis b: String optional
+market.FirmaGeschichte$Ereignis link: String optional
+market.FirmaStandorte$Daten abgerufen: Long optional
+market.FirmaStandorte$Daten sitz: String optional
+market.FirmaStandorte$Daten ex21: LinkedHashMap<String,Int> optional
+market.FirmaStandorte$Daten gleif: LinkedHashMap<String,Int> optional
+market.FirmaStandorte$Daten wikidata: LinkedHashMap<String,Int> optional
+market.FirmaStandorte$Daten item2: ArrayList<String> optional
+market.FirmaStandorte$Daten bericht: String optional
+market.FirmaStandorte$Daten berichtTag: String optional
+market.FirmaStandorte$Daten gleifGesamt: Int optional
+market.FirmaStandorte$Tochter name: String
+market.FirmaStandorte$Tochter a2: String
+market.FirmaWikidata$Angaben mitarbeiter: Long? optional
+market.FirmaWikidata$Angaben mitarbeiterJahr: Int? optional
+market.FirmaWikidata$Angaben gegruendet: Int? optional
+market.FirmaWikidata$Angaben sitz: String optional
+market.FirmaWikidata$Angaben eigentuemer: String optional
+market.FirmaWikidata$Angaben mutter: String optional
+market.FirmaWikidata$Angaben website: String optional
+market.FirmaWikidata$Angaben kennung: String optional
+market.Gleif$Datei werte: LinkedHashMap<String,market.Gleif.Eintrag> optional
+market.Gleif$Eintrag abgerufen: Long optional
+market.Gleif$Eintrag isin: String optional
+market.Gleif$Eintrag mutter: market.Gleif.Mutter? optional
+market.Gleif$Eintrag land: String optional
+market.Gleif$Mutter lei: String
+market.Gleif$Mutter name: String
+market.Gleif$Mutter land: String
+market.HausDaten$Datei format: Int
+market.HausDaten$Datei stand: String optional
+market.HausDaten$Datei meldungen: ArrayList<market.HausDaten.M> optional
+market.HausDaten$M id: String
+market.HausDaten$M n: String
+market.HausDaten$M v: String
+market.HausDaten$M w: String
+market.HausDaten$M d: String
+market.HausDaten$M j: Int
+market.HausDaten$M p: Boolean optional
+market.HausDaten$M g: ArrayList<market.Papiermeldungen.G> optional
+market.Investoren$Datei stand: String
+market.Investoren$Datei investoren: ArrayList<market.Investoren.Investor>
+market.Investoren$Investor id: String
+market.Investoren$Investor name: String
+market.Investoren$Investor firma: String
+market.Investoren$Investor cik: String
+market.Investoren$Investor stilDe: String
+market.Investoren$Investor stilEn: String
+market.Investoren$Investor quartale: ArrayList<market.Investoren.Quartal>
+market.Investoren$Position name: String
+market.Investoren$Position kuerzel: String? optional
+market.Investoren$Position cusip: String
+market.Investoren$Position wert: Double
+market.Investoren$Position stueck: Double
+market.Investoren$Position art: String optional
+market.Investoren$Position nachgemeldet: Boolean optional
+market.Investoren$Quartal stichtag: String
+market.Investoren$Quartal eingereicht: String
+market.Investoren$Quartal summe: Double
+market.Investoren$Quartal positionen: ArrayList<market.Investoren.Position>
+market.Jahresbericht$Befund pruefer: String optional
+market.Jahresbericht$Befund pruefernr: String optional
+market.Jahresbericht$Befund ort: String optional
+market.Jahresbericht$Befund seit: Int optional
+market.Jahresbericht$Befund zweifel: Boolean optional
+market.Jahresbericht$Befund schwaeche: Boolean optional
+market.Jahresbericht$Befund cams: ArrayList<String> optional
+market.Jahresbericht$Befund verfahren: ArrayList<market.Jahresbericht.Verfahren> optional
+market.Jahresbericht$Verfahren titel: String
+market.Jahresbericht$Verfahren stelle: String optional
+market.Jahresbericht$Verfahren jahr: Int optional
+market.JahresberichtAbruf$Datei werte: LinkedHashMap<String,market.JahresberichtAbruf.Stand> optional
+market.JahresberichtAbruf$Stand acc: String optional
+market.JahresberichtAbruf$Stand form: String optional
+market.JahresberichtAbruf$Stand eingang: String optional
+market.JahresberichtAbruf$Stand stichtag: String optional
+market.JahresberichtAbruf$Stand datei: String optional
+market.JahresberichtAbruf$Stand lesestand: Int optional
+market.JahresberichtAbruf$Stand befund: market.Jahresbericht.Befund? optional
+market.Leerpositionen$Datei stand: String optional
+market.Leerpositionen$Datei titel: LinkedHashMap<String,market.Leerpositionen.Titel> optional
+market.Leerpositionen$Datei abgerufen: Long optional
+market.Leerpositionen$Datei land: String optional
+market.Leerpositionen$Position h: String
+market.Leerpositionen$Position r: Double
+market.Leerpositionen$Position d: String
+market.Leerpositionen$Punkt t: String
+market.Leerpositionen$Punkt s: Double
+market.Leerpositionen$Titel e: String
+market.Leerpositionen$Titel positionen: ArrayList<market.Leerpositionen.Position> optional
+market.Leerpositionen$Titel verlauf: ArrayList<market.Leerpositionen.Punkt> optional
+market.Leerpositionen$Titel gesamt: Double? optional
+market.LobbyWelt$Datei format: Int
+market.LobbyWelt$Datei stand: String optional
+market.LobbyWelt$Datei firmen: LinkedHashMap<String,ArrayList<market.LobbyWelt.Eintrag>> optional
+market.LobbyWelt$Eintrag l: String
+market.LobbyWelt$Eintrag n: String optional
+market.LobbyWelt$Eintrag w: String optional
+market.LobbyWelt$Eintrag von: Long? optional
+market.LobbyWelt$Eintrag bis: Long? optional
+market.LobbyWelt$Eintrag j: String optional
+market.LobbyWelt$Eintrag fte: Double? optional
+market.LobbyWelt$Eintrag taetigkeiten: Int? optional
+market.LobbyWelt$Eintrag themen: ArrayList<String> optional
+market.LobbyWelt$Eintrag q: String optional
+market.MarketApi$ChartData meta: market.MarketApi.ChartMeta? optional
+market.MarketApi$ChartData timestamp: ArrayList?<Long> optional
+market.MarketApi$ChartData indicators: market.MarketApi.Indicators? optional
+market.MarketApi$ChartData events: market.MarketApi.ChartEvents? optional
+market.MarketApi$ChartEnvelope chart: market.MarketApi.ChartResult? optional
+market.MarketApi$ChartEvents dividends: LinkedHashMap?<String,market.MarketApi.DividendJson> optional
+market.MarketApi$ChartEvents splits: LinkedHashMap?<String,market.MarketApi.SplitJson> optional
+market.MarketApi$ChartMeta symbol: String? optional
+market.MarketApi$ChartMeta currency: String? optional
+market.MarketApi$ChartMeta exchangeName: String? optional
+market.MarketApi$ChartMeta shortName: String? optional
+market.MarketApi$ChartMeta longName: String? optional
+market.MarketApi$ChartMeta regularMarketPrice: Double? optional
+market.MarketApi$ChartMeta chartPreviousClose: Double? optional
+market.MarketApi$ChartMeta previousClose: Double? optional
+market.MarketApi$ChartMeta regularMarketDayHigh: Double? optional
+market.MarketApi$ChartMeta regularMarketDayLow: Double? optional
+market.MarketApi$ChartMeta regularMarketVolume: Double? optional
+market.MarketApi$ChartMeta regularMarketTime: Long? optional
+market.MarketApi$ChartMeta gmtoffset: Long? optional
+market.MarketApi$ChartMeta fiftyTwoWeekHigh: Double? optional
+market.MarketApi$ChartMeta fiftyTwoWeekLow: Double? optional
+market.MarketApi$ChartMeta currentTradingPeriod: market.MarketApi.TradingPeriods? optional
+market.MarketApi$ChartResult result: ArrayList?<market.MarketApi.ChartData> optional
+market.MarketApi$DividendJson amount: Double? optional
+market.MarketApi$DividendJson date: Long? optional
+market.MarketApi$EpsPeriod label: String
+market.MarketApi$EpsPeriod actual: Double
+market.MarketApi$EpsPeriod estimate: Double
+market.MarketApi$FinPeriod label: String
+market.MarketApi$FinPeriod endDate: Long
+market.MarketApi$FinPeriod revenue: Double
+market.MarketApi$FinPeriod earnings: Double
+market.MarketApi$FinPeriod grossProfit: Double optional
+market.MarketApi$FinPeriod operatingIncome: Double optional
+market.MarketApi$Indicators quote: ArrayList?<market.MarketApi.Ohlc> optional
+market.MarketApi$LookupDoc symbol: String? optional
+market.MarketApi$LookupDoc exchange: String? optional
+market.MarketApi$LookupDoc shortName: String? optional
+market.MarketApi$LookupDoc regularMarketPrice: market.MarketApi.RawValue? optional
+market.MarketApi$LookupEnvelope finance: market.MarketApi.LookupFinance? optional
+market.MarketApi$LookupFinance result: ArrayList?<market.MarketApi.LookupResult> optional
+market.MarketApi$LookupResult documents: ArrayList?<market.MarketApi.LookupDoc> optional
+market.MarketApi$MehrKennzahlen peg: Double optional
+market.MarketApi$MehrKennzahlen gesamtkapitalRendite: Double optional
+market.MarketApi$MehrKennzahlen ebitdaMarge: Double optional
+market.MarketApi$MehrKennzahlen liquiditaet1: Double optional
+market.MarketApi$MehrKennzahlen liquiditaet2: Double optional
+market.MarketApi$MehrKennzahlen dividendeFuenfJahre: Double optional
+market.MarketApi$MehrKennzahlen leerQuote: Double optional
+market.MarketApi$MehrKennzahlen leerTage: Double optional
+market.MarketApi$MehrKennzahlen leerAktien: Double optional
+market.MarketApi$MehrKennzahlen leerAktienVormonat: Double optional
+market.MarketApi$MehrKennzahlen insider: Double optional
+market.MarketApi$MehrKennzahlen institutionen: Double optional
+market.MarketApi$MehrKennzahlen aktien: Double optional
+market.MarketApi$MehrKennzahlen aktienNurGattung: Boolean optional
+market.MarketApi$MehrKennzahlen buchwertJeAktie: Double optional
+market.MarketApi$MehrKennzahlen quartalEnde: Long optional
+market.MarketApi$MehrKennzahlen jahrEnde: Long optional
+market.MarketApi$MehrKennzahlen gewinnErwartet: Double optional
+market.MarketApi$MehrKennzahlen kurszielMedian: Double optional
+market.MarketApi$MehrKennzahlen gewinnWachstumJahr: Double optional
+market.MarketApi$MehrKennzahlen gewinnWachstumFolgejahr: Double optional
+market.MarketApi$MehrKennzahlen umsatzWachstumFolgejahr: Double optional
+market.MarketApi$MehrKennzahlen umsatzErwartet: Double optional
+market.MarketApi$MehrKennzahlen jahresVeraenderung: Double optional
+market.MarketApi$NewsItem title: String
+market.MarketApi$NewsItem link: String
+market.MarketApi$NewsItem published: Long
+market.MarketApi$NewsItem summary: String optional
+market.MarketApi$NewsItem source: String optional
+market.MarketApi$NewsItem summaryGekuerzt: Boolean optional
+market.MarketApi$Ohlc open: ArrayList?<Double?> optional
+market.MarketApi$Ohlc high: ArrayList?<Double?> optional
+market.MarketApi$Ohlc low: ArrayList?<Double?> optional
+market.MarketApi$Ohlc close: ArrayList?<Double?> optional
+market.MarketApi$Ohlc volume: ArrayList?<Double?> optional
+market.MarketApi$Profile financialCurrency: String optional
+market.MarketApi$Profile description: String optional
+market.MarketApi$Profile sector: String optional
+market.MarketApi$Profile industry: String optional
+market.MarketApi$Profile country: String optional
+market.MarketApi$Profile website: String optional
+market.MarketApi$Profile irWebsite: String optional
+market.MarketApi$Profile employees: Int optional
+market.MarketApi$Profile targetPrice: Double optional
+market.MarketApi$Profile targetLow: Double optional
+market.MarketApi$Profile targetHigh: Double optional
+market.MarketApi$Profile recommendation: String optional
+market.MarketApi$Profile recommendationMean: Double optional
+market.MarketApi$Profile analystCount: Int optional
+market.MarketApi$Profile analystenStand: Long optional
+market.MarketApi$Profile eps: Double optional
+market.MarketApi$Profile forwardPe: Double optional
+market.MarketApi$Profile epsErwartet: Double optional
+market.MarketApi$Profile priceToBook: Double optional
+market.MarketApi$Profile beta: Double optional
+market.MarketApi$Profile dividendYield: Double optional
+market.MarketApi$Profile dividendRate: Double optional
+market.MarketApi$Profile payoutRatio: Double optional
+market.MarketApi$Profile enterpriseValue: Double optional
+market.MarketApi$Profile revenue: Double optional
+market.MarketApi$Profile ebitda: Double optional
+market.MarketApi$Profile netIncome: Double optional
+market.MarketApi$Profile revenueGrowth: Double optional
+market.MarketApi$Profile earningsGrowth: Double optional
+market.MarketApi$Profile grossMargin: Double optional
+market.MarketApi$Profile operatingMargin: Double optional
+market.MarketApi$Profile profitMargin: Double optional
+market.MarketApi$Profile totalCash: Double optional
+market.MarketApi$Profile totalDebt: Double optional
+market.MarketApi$Profile freeCashflow: Double optional
+market.MarketApi$Profile operatingCashflow: Double optional
+market.MarketApi$Profile returnOnEquity: Double optional
+market.MarketApi$Profile totalAssets: Double optional
+market.MarketApi$Profile totalLiabilities: Double optional
+market.MarketApi$Profile equity: Double optional
+market.MarketApi$Profile earningsDate: Long optional
+market.MarketApi$Profile earningsEstimate: Double optional
+market.MarketApi$Profile exDividendDate: Long optional
+market.MarketApi$Profile dividendDate: Long optional
+market.MarketApi$Profile yearly: ArrayList<market.MarketApi.FinPeriod> optional
+market.MarketApi$Profile quarterly: ArrayList<market.MarketApi.FinPeriod> optional
+market.MarketApi$Profile epsHistory: ArrayList<market.MarketApi.EpsPeriod> optional
+market.MarketApi$Profile shortName: String optional
+market.MarketApi$Profile longName: String optional
+market.MarketApi$Profile trailingPe: Double optional
+market.MarketApi$Profile priceToSales: Double optional
+market.MarketApi$Profile evToEbitda: Double optional
+market.MarketApi$Profile debtToEquity: Double optional
+market.MarketApi$Profile currentPrice: Double optional
+market.MarketApi$Profile marketCap: Double optional
+market.MarketApi$Profile mehr: market.MarketApi.MehrKennzahlen optional
+market.MarketApi$Profile quartal: market.Quartalsblick.Daten? optional
+market.MarketApi$Profile secFelder: ArrayList<String> optional
+market.MarketApi$Profile esefFelder: ArrayList<String> optional
+market.MarketApi$Profile jeAktieGesperrt: Boolean optional
+market.MarketApi$Profile kgvAbgeglichen: Boolean optional
+market.MarketApi$Profile revisionen: ArrayList<engine.Revisionen.Eingabe> optional
+market.MarketApi$QuoteEnvelope quoteResponse: market.MarketApi.QuoteResult? optional
+market.MarketApi$QuoteResult result: ArrayList?<market.MarketApi.YahooQuote> optional
+market.MarketApi$RawValue raw: Double? optional
+market.MarketApi$SearchEnvelope quotes: ArrayList?<market.MarketApi.SearchQuote> optional
+market.MarketApi$SearchQuote symbol: String? optional
+market.MarketApi$SearchQuote shortname: String? optional
+market.MarketApi$SearchQuote longname: String? optional
+market.MarketApi$SearchQuote quoteType: String? optional
+market.MarketApi$SearchQuote exchDisp: String? optional
+market.MarketApi$SearchQuote sector: String? optional
+market.MarketApi$SearchQuote industry: String? optional
+market.MarketApi$SparkEnvelope spark: market.MarketApi.SparkResult? optional
+market.MarketApi$SparkResult result: ArrayList?<market.MarketApi.SparkWert> optional
+market.MarketApi$SparkWert symbol: String optional
+market.MarketApi$SparkWert response: ArrayList?<market.MarketApi.ChartData> optional
+market.MarketApi$SplitJson date: Long? optional
+market.MarketApi$SplitJson numerator: Double? optional
+market.MarketApi$SplitJson denominator: Double? optional
+market.MarketApi$TradingPeriod start: Long? optional
+market.MarketApi$TradingPeriod end: Long? optional
+market.MarketApi$TradingPeriods pre: market.MarketApi.TradingPeriod? optional
+market.MarketApi$TradingPeriods regular: market.MarketApi.TradingPeriod? optional
+market.MarketApi$TradingPeriods post: market.MarketApi.TradingPeriod? optional
+market.MarketApi$YahooQuote symbol: String? optional
+market.MarketApi$YahooQuote shortName: String? optional
+market.MarketApi$YahooQuote longName: String? optional
+market.MarketApi$YahooQuote currency: String? optional
+market.MarketApi$YahooQuote exchange: String? optional
+market.MarketApi$YahooQuote fullExchangeName: String? optional
+market.MarketApi$YahooQuote marketState: String? optional
+market.MarketApi$YahooQuote quoteType: String? optional
+market.MarketApi$YahooQuote regularMarketPrice: Double? optional
+market.MarketApi$YahooQuote regularMarketPreviousClose: Double? optional
+market.MarketApi$YahooQuote regularMarketOpen: Double? optional
+market.MarketApi$YahooQuote regularMarketDayHigh: Double? optional
+market.MarketApi$YahooQuote regularMarketDayLow: Double? optional
+market.MarketApi$YahooQuote regularMarketVolume: Double? optional
+market.MarketApi$YahooQuote averageDailyVolume10Day: Double? optional
+market.MarketApi$YahooQuote fiftyTwoWeekHigh: Double? optional
+market.MarketApi$YahooQuote fiftyTwoWeekLow: Double? optional
+market.MarketApi$YahooQuote marketCap: Double? optional
+market.MarketApi$YahooQuote trailingPE: Double? optional
+market.MarketApi$YahooQuote epsTrailingTwelveMonths: Double? optional
+market.MarketApi$YahooQuote epsForward: Double? optional
+market.MarketApi$YahooQuote preMarketPrice: Double? optional
+market.MarketApi$YahooQuote postMarketPrice: Double? optional
+market.MarketApi$YahooQuote regularMarketTime: Long? optional
+market.MarketApi$YahooQuote preMarketTime: Long? optional
+market.MarketApi$YahooQuote postMarketTime: Long? optional
+market.MarketApi$YahooQuote gmtOffSetMilliseconds: Long? optional
+market.MarketApi$YahooQuote overnightMarketPrice: Double? optional
+market.MarketApi$YahooQuote overnightMarketTime: Long? optional
+market.MarketRepository$ZweitEintrag z: String
+market.MarketRepository$ZweitEintrag t: Long
+market.NetzWiki$Profil qid: String optional
+market.NetzWiki$Profil label: String optional
+market.NetzWiki$Profil beschreibung: String optional
+market.NetzWiki$Profil sprache: String optional
+market.NetzWiki$Profil titel: String optional
+market.NetzWiki$Profil artikel: String optional
+market.NetzWiki$Profil auszug: String optional
+market.NetzWiki$Profil bild: String optional
+market.NetzWiki$Profil bildSeite: String optional
+market.NetzWiki$Profil bildUrheber: String optional
+market.NetzWiki$Profil bildLizenz: String optional
+market.NetzWiki$Profil bildLizenzUrl: String optional
+market.NetzWiki$Profil firma: market.FirmaWikidata.Angaben? optional
+market.NetzWiki$Profil geboren: Int? optional
+market.NetzWiki$Profil gestorben: Int? optional
+market.NetzWiki$Profil arbeitgeber: ArrayList<String> optional
+market.Papiermeldungen$Datei format: Int
+market.Papiermeldungen$Datei stand: String optional
+market.Papiermeldungen$Datei meldungen: LinkedHashMap<String,market.Papiermeldungen.Meldung> optional
+market.Papiermeldungen$G i: String optional
+market.Papiermeldungen$G w: String
+market.Papiermeldungen$G k: String? optional
+market.Papiermeldungen$G t: String optional
+market.Papiermeldungen$G a: String
+market.Papiermeldungen$G d: String
+market.Papiermeldungen$G g: String? optional
+market.Papiermeldungen$G v: Long
+market.Papiermeldungen$G b: Long? optional
+market.Papiermeldungen$Meldung seiten: Int optional
+market.Papiermeldungen$Meldung unlesbar: Int optional
+market.Papiermeldungen$Meldung grund: String? optional
+market.Papiermeldungen$Meldung geschaefte: ArrayList<market.Papiermeldungen.G> optional
+market.Personenbilder stand: String optional
+market.Personenbilder kongressFoto: String optional
+market.Personenbilder haus: LinkedHashMap<String,String> optional
+market.Personenbilder senat: LinkedHashMap<String,String> optional
+market.Personenbilder personen: LinkedHashMap<String,market.Personenbilder.Foto> optional
+market.Personenbilder$Foto url: String optional
+market.Personenbilder$Foto autor: String optional
+market.Personenbilder$Foto lizenz: String optional
+market.Personenbilder$Foto quelle: String optional
+market.Personenbilder$Foto seite: String optional
+market.Personenbilder$Foto datei: String optional
+market.Personenbilder$Foto lokal: String optional
+market.Personenbilder$Foto logo: Boolean optional
+market.Personenbilder$Foto ersatz: String optional
+market.Personeninfo stand: String optional
+market.Personeninfo quelle: String optional
+market.Personeninfo p: LinkedHashMap<String,market.Personeninfo.Info> optional
+market.Personeninfo x: LinkedHashMap<String,market.Personeninfo.Info> optional
+market.Personeninfo$Info pa: String optional
+market.Personeninfo$Info k: String optional
+market.Personeninfo$Info st: String optional
+market.Personeninfo$Info d: Int? optional
+market.Personeninfo$Info seit: String optional
+market.Personeninfo$Info a: ArrayList<ArrayList<String>> optional
+market.Personeninfo$Info bis: String optional
+market.Politik$BPos n: String
+market.Politik$BPos k: String? optional
+market.Politik$BPos t: String optional
+market.Politik$BPos von: Long
+market.Politik$BPos bis: Long? optional
+market.Politik$Bestand stichtag: String
+market.Politik$Bestand datei: String optional
+market.Politik$Bestand positionen: ArrayList<market.Politik.BPos> optional
+market.Politik$G d: String
+market.Politik$G i: String optional
+market.Politik$G k: String? optional
+market.Politik$G n: String
+market.Politik$G t: String
+market.Politik$G a: String
+market.Politik$G von: Long
+market.Politik$G bis: Long? optional
+market.Politik$G c: String? optional
+market.Politik$G s: Boolean optional
+market.Politik$RDatei stand: String
+market.Politik$RDatei quelle: String optional
+market.Politik$RDatei personen: ArrayList<market.Politik.RPerson> optional
+market.Politik$RMeldung datei: String
+market.Politik$RMeldung unterschrieben: String
+market.Politik$RMeldung eingang: String optional
+market.Politik$RMeldung seiten: Int optional
+market.Politik$RMeldung zeilen: Int optional
+market.Politik$RMeldung ausgelassen: Int optional
+market.Politik$RMeldung geschaefte: ArrayList<market.Politik.G> optional
+market.Politik$RPerson id: String
+market.Politik$RPerson name: String
+market.Politik$RPerson meldungen: ArrayList<market.Politik.RMeldung> optional
+market.Politik$RPerson bestand: market.Politik.Bestand? optional
+market.Politik$RPerson vermoegen: market.Vermoegen.E? optional
+market.Politik$SenatDatei stand: String
+market.Politik$SenatDatei quelle: String optional
+market.Politik$SenatDatei von: String optional
+market.Politik$SenatDatei meldungen: ArrayList<market.Politik.SenatMeldung> optional
+market.Politik$SenatMeldung id: String
+market.Politik$SenatMeldung vorname: String
+market.Politik$SenatMeldung nachname: String
+market.Politik$SenatMeldung amt: String optional
+market.Politik$SenatMeldung eingang: String
+market.Politik$SenatMeldung titel: String optional
+market.Politik$SenatMeldung papier: Boolean optional
+market.Politik$SenatMeldung geschaefte: ArrayList<market.Politik.G> optional
+market.Praesident$Anteil k: String
+market.Praesident$Anteil g: Double
+market.Praesident$Datei format: Int optional
+market.Praesident$Datei stand: String optional
+market.Praesident$Datei stichtag: String optional
+market.Praesident$Datei tage: ArrayList<Long> optional
+market.Praesident$Datei werte: ArrayList<Double> optional
+market.Praesident$Datei marken: ArrayList<market.Praesident.Marke> optional
+market.Praesident$Datei bestand: ArrayList<market.Praesident.Anteil> optional
+market.Praesident$Datei anleihen: Double optional
+market.Praesident$Datei zahlen: market.Praesident.Zahlen optional
+market.Praesident$Marke t: Long
+market.Praesident$Marke kauf: Boolean
+market.Praesident$Marke n: Int
+market.Praesident$Marke w: ArrayList<market.Praesident.Anteil> optional
+market.Praesident$Zahlen geschaefte: Int optional
+market.Praesident$Zahlen jahresmeldung: Int optional
+market.Praesident$Zahlen einzelmeldungen: Int optional
+market.Praesident$Zahlen eingerechnet: Int optional
+market.Praesident$Zahlen anleihen: Int optional
+market.Praesident$Zahlen ohneKuerzel: Int optional
+market.Praesident$Zahlen ohneKurs: Int optional
+market.Praesident$Zahlen ohneBestand: Int optional
+market.Praesident$Zahlen werte: Int optional
+market.QuartalsAbruf$Datei werte: LinkedHashMap<String,market.QuartalsAbruf.Eintrag> optional
+market.QuartalsAbruf$Eintrag abgerufen: Long optional
+market.QuartalsAbruf$Eintrag acc: String optional
+market.QuartalsAbruf$Eintrag status: Int optional
+market.QuartalsAbruf$Eintrag auswertung: market.QuartalsXbrl.Auswertung? optional
+market.QuartalsXbrl$Auswertung form: String optional
+market.QuartalsXbrl$Auswertung stichtag: String optional
+market.QuartalsXbrl$Auswertung periode: String optional
+market.QuartalsXbrl$Auswertung jahr: Int optional
+market.QuartalsXbrl$Auswertung waehrung: String optional
+market.QuartalsXbrl$Auswertung umsatz: Double? optional
+market.QuartalsXbrl$Auswertung umsatzVorjahr: Double? optional
+market.QuartalsXbrl$Auswertung umsatzYtd: Double? optional
+market.QuartalsXbrl$Auswertung umsatzYtdVorjahr: Double? optional
+market.QuartalsXbrl$Auswertung art: Int optional
+market.QuartalsXbrl$Auswertung segmente: ArrayList<market.QuartalsXbrl.Posten> optional
+market.QuartalsXbrl$Auswertung kennzahlen: ArrayList<market.QuartalsXbrl.Posten> optional
+market.QuartalsXbrl$Auswertung format: Int optional
+market.QuartalsXbrl$Posten n: String
+market.QuartalsXbrl$Posten w: Double
+market.QuartalsXbrl$Posten v: Double? optional
+market.Quartalsblick$Daten quartalsende: String?
+market.Quartalsblick$Daten gewinn: market.Quartalsblick.Spanne?
+market.Quartalsblick$Daten umsatz: market.Quartalsblick.Spanne?
+market.Quartalsblick$Daten gewinnWaehrung: String?
+market.Quartalsblick$Daten umsatzWaehrung: String?
+market.Quartalsblick$Daten gewinnJetzt: Double?
+market.Quartalsblick$Daten gewinnVor7: Double?
+market.Quartalsblick$Daten gewinnVor30: Double?
+market.Quartalsblick$Daten gewinnVor90: Double?
+market.Quartalsblick$Daten hoch30: Int?
+market.Quartalsblick$Daten runter30: Int?
+market.Quartalsblick$Daten verlauf: ArrayList<market.Quartalsblick.Quartal>
+market.Quartalsblick$Daten termin: Long?
+market.Quartalsblick$Daten terminBis: Long?
+market.Quartalsblick$Daten geschaetzt: Boolean?
+market.Quartalsblick$Daten konferenz: Long?
+market.Quartalsblick$Daten umsatzTief: Double?
+market.Quartalsblick$Daten umsatzHoch: Double?
+market.Quartalsblick$Daten umsatzMittel: Double?
+market.Quartalsblick$Daten gewinnTief: Double?
+market.Quartalsblick$Daten gewinnHoch: Double?
+market.Quartalsblick$Daten gewinnMittel: Double?
+market.Quartalsblick$Quartal ende: String
+market.Quartalsblick$Quartal ist: Double?
+market.Quartalsblick$Quartal erwartet: Double?
+market.Quartalsblick$Quartal abweichung: Double?
+market.Quartalsblick$Spanne mittel: Double?
+market.Quartalsblick$Spanne tief: Double?
+market.Quartalsblick$Spanne hoch: Double?
+market.Quartalsblick$Spanne analysten: Int?
+market.Quartalsblick$Spanne vorjahr: Double?
+market.Quartalsblick$Spanne wachstum: Double?
+market.RegierungOge$Amt seit: String optional
+market.RegierungOge$Amt bis: String optional
+market.RegierungOge$Amt praesidentId: String optional
+market.RegierungOge$Amt nachname: String optional
+market.RegierungOge$Amt vorname: String optional
+market.RegierungOge$Amt vizeId: String optional
+market.RegierungOge$Amt vize: String optional
+market.RegierungOge$Datei abgerufen: Long optional
+market.RegierungOge$Datei personen: ArrayList<market.RegierungOge.Person> optional
+market.RegierungOge$Datei vAbgerufen: Long optional
+market.RegierungOge$Meldung pdf: String
+market.RegierungOge$Meldung tag: String
+market.RegierungOge$Meldung q: String optional
+market.RegierungOge$Meldung gelesen: Boolean optional
+market.RegierungOge$Meldung unterschrieben: String optional
+market.RegierungOge$Meldung geschaefte: ArrayList<market.Politik.G> optional
+market.RegierungOge$Person id: String
+market.RegierungOge$Person name: String
+market.RegierungOge$Person amt: String optional
+market.RegierungOge$Person behoerde: String optional
+market.RegierungOge$Person meldungen: ArrayList<market.RegierungOge.Meldung> optional
+market.RegierungOge$Person vermoegen: ArrayList<market.RegierungOge.VMeldung> optional
+market.RegierungOge$VMeldung pdf: String
+market.RegierungOge$VMeldung tag: String
+market.RegierungOge$VMeldung q: String optional
+market.RegierungOge$VMeldung art: String optional
+market.RegierungOge$VMeldung gelesen: Boolean optional
+market.RegierungOge$VMeldung unterschrieben: String optional
+market.RegierungOge$VMeldung jahr: Int optional
+market.RegierungOge$VMeldung av: Long optional
+market.RegierungOge$VMeldung ab: Long optional
+market.RegierungOge$VMeldung ao: Boolean optional
+market.RegierungOge$VMeldung sv: Long optional
+market.RegierungOge$VMeldung sb: Long optional
+market.RegierungOge$VMeldung so: Boolean optional
+market.RegierungOge$VMeldung z: Int optional
+market.RegierungOge$VMeldung n: Int optional
+market.RisikoVergleich$Datei werte: LinkedHashMap<String,market.RisikoVergleich.Ergebnis> optional
+market.RisikoVergleich$Ergebnis status: Int optional
+market.RisikoVergleich$Ergebnis neu: ArrayList<String> optional
+market.RisikoVergleich$Ergebnis gestrichen: ArrayList<String> optional
+market.RisikoVergleich$Ergebnis gleich: Int optional
+market.RisikoVergleich$Ergebnis eingangNeu: String optional
+market.RisikoVergleich$Ergebnis eingangAlt: String optional
+market.RisikoVergleich$Ergebnis accNeu: String optional
+market.RisikoVergleich$Ergebnis abgerufen: Long optional
+market.Rss$Eintrag titel: String
+market.Rss$Eintrag link: String
+market.Rss$Eintrag zeit: Long
+market.Rss$Eintrag zusammenfassung: String optional
+market.Rss$Eintrag herausgeber: String optional
+market.Rss$Eintrag quelle: String optional
+market.Rss$Eintrag kategorien: LinkedHashSet<enum[MAERKTE|UNTERNEHMEN|KONJUNKTUR|ZENTRALBANKEN|ROHSTOFFE_DEVISEN|KRYPTO|KRIEG|TRUMP|BRIEFE|BLOGS|EIGENE|GEMERKT]> optional
+market.Rss$Eintrag quellen: LinkedHashSet<String> optional
+market.Rss$Eintrag autor: String optional
+market.Rss$Eintrag gemerktAm: Long optional
+market.Rss$Eintrag themen: ArrayList<String> optional
+market.Rss$Eintrag absaetze: ArrayList<String> optional
+market.Rss$Eintrag zusammenfassungGekuerzt: Boolean optional
+market.SecBericht$Auswertung form: String optional
+market.SecBericht$Auswertung stichtag: String optional
+market.SecBericht$Auswertung jahr: Int optional
+market.SecBericht$Auswertung gesamt: Double optional
+market.SecBericht$Auswertung segmente: ArrayList<market.SecBericht.Posten> optional
+market.SecBericht$Auswertung regionen: ArrayList<market.SecBericht.Posten> optional
+market.SecBericht$Auswertung kunden: ArrayList<market.SecBericht.Posten> optional
+market.SecBericht$Auswertung segmenteStatus: Int optional
+market.SecBericht$Auswertung regionenStatus: Int optional
+market.SecBericht$Auswertung segGewinne: ArrayList<market.SecBericht.SegGewinn> optional
+market.SecBericht$Auswertung gewinnGesamt: Double? optional
+market.SecBericht$Auswertung gewinnWaehrung: String optional
+market.SecBericht$Auswertung format: Int optional
+market.SecBericht$Datei werte: LinkedHashMap<String,market.SecBericht.Eintrag> optional
+market.SecBericht$Eintrag abgerufen: Long optional
+market.SecBericht$Eintrag cik: String optional
+market.SecBericht$Eintrag acc: String optional
+market.SecBericht$Eintrag status: Int optional
+market.SecBericht$Eintrag bericht: market.SecBericht.Auswertung? optional
+market.SecBericht$Eintrag eingang: String optional
+market.SecBericht$Eintrag sd: String optional
+market.SecBericht$Eintrag roh: ArrayList<String> optional
+market.SecBericht$Eintrag rohAcc: String optional
+market.SecBericht$Posten n: String
+market.SecBericht$Posten w: Double
+market.SecBericht$Posten l: String optional
+market.SecBericht$Posten k: Int optional
+market.SecBericht$Posten nr: String optional
+market.SecBericht$SegGewinn n: String
+market.SecBericht$SegGewinn u: Double
+market.SecBericht$SegGewinn g: Double
+market.SecFormen$Datei werte: LinkedHashMap<String,market.SecFormen.Stand> optional
+market.SecFormen$Erst a: String
+market.SecFormen$Erst p: String
+market.SecFormen$Erst cik: String optional
+market.SecFormen$Erst rolle: String optional
+market.SecFormen$Erst titel: String optional
+market.SecFormen$Erst tag: String optional
+market.SecFormen$Erst n: Double optional
+market.SecFormen$Erst firma: Boolean optional
+market.SecFormen$Halter a: String
+market.SecFormen$Halter name: String
+market.SecFormen$Halter anteil: Double optional
+market.SecFormen$Halter n: Double optional
+market.SecFormen$Halter aktiv: Boolean optional
+market.SecFormen$Halter aenderung: Boolean optional
+market.SecFormen$Halter tag: String optional
+market.SecFormen$Halter gemeldet: String optional
+market.SecFormen$Halter emittent: String optional
+market.SecFormen$Halter emittentCik: String optional
+market.SecFormen$Halter absicht: String optional
+market.SecFormen$Halter absichtText: String optional
+market.SecFormen$NpxEintrag accession: String
+market.SecFormen$NpxEintrag form: String
+market.SecFormen$NpxEintrag eingang: String
+market.SecFormen$NpxEintrag berichtsDatum: String optional
+market.SecFormen$NpxEintrag datei: String optional
+market.SecFormen$NpxEintrag link: String optional
+market.SecFormen$NpxUebersicht cik: String optional
+market.SecFormen$NpxUebersicht anzahl: Int optional
+market.SecFormen$NpxUebersicht letztesDatum: String optional
+market.SecFormen$NpxUebersicht letzterLink: String optional
+market.SecFormen$NpxUebersicht eintraege: ArrayList<market.SecFormen.NpxEintrag> optional
+market.SecFormen$Stand abgerufen: Long optional
+market.SecFormen$Stand verkaeufe: ArrayList<market.SecFormen.Verkauf> optional
+market.SecFormen$Stand halter: ArrayList<market.SecFormen.Halter> optional
+market.SecFormen$Stand gelesen: ArrayList<String> optional
+market.SecFormen$Stand npx: market.SecFormen.NpxUebersicht? optional
+market.SecFormen$Stand erst: ArrayList<market.SecFormen.Erst> optional
+market.SecFormen$Verkauf a: String
+market.SecFormen$Verkauf p: String
+market.SecFormen$Verkauf rolle: String optional
+market.SecFormen$Verkauf n: Double optional
+market.SecFormen$Verkauf wert: Double optional
+market.SecFormen$Verkauf tag: String optional
+market.SecFormen$Verkauf gemeldet: String optional
+market.SecFormen$Verkauf klasse: String optional
+market.SecInsider$Datei stand: String optional
+market.SecInsider$Datei quelle: String optional
+market.SecInsider$Datei geschaefte: ArrayList<market.SecInsider.Geschaeft> optional
+market.SecInsider$Datei abgerufen: Long optional
+market.SecInsider$Datei lueckeVon: String optional
+market.SecInsider$Datei lueckeBis: String optional
+market.SecInsider$Datei standJe: LinkedHashMap<String,market.SecInsider.Nq> optional
+market.SecInsider$Datei quartale: ArrayList<String> optional
+market.SecInsider$Datei quartalPruefung: Long optional
+market.SecInsider$Datei tagCursor: String optional
+market.SecInsider$Datei tagPos: Int optional
+market.SecInsider$Datei nachholVon: String optional
+market.SecInsider$Geschaeft a: String
+market.SecInsider$Geschaeft k: String
+market.SecInsider$Geschaeft e: String
+market.SecInsider$Geschaeft c: String optional
+market.SecInsider$Geschaeft p: String
+market.SecInsider$Geschaeft r: String optional
+market.SecInsider$Geschaeft t: String optional
+market.SecInsider$Geschaeft kauf: Boolean
+market.SecInsider$Geschaeft d: String
+market.SecInsider$Geschaeft f: String optional
+market.SecInsider$Geschaeft n: Double optional
+market.SecInsider$Geschaeft preis: Double optional
+market.SecInsider$Geschaeft wert: Double optional
+market.SecInsider$Geschaeft nach: Double? optional
+market.SecInsider$Geschaeft plan: Boolean optional
+market.SecInsider$Geschaeft nd: Double? optional
+market.SecInsider$Geschaeft ap: Double? optional
+market.SecInsider$Geschaeft pk: String optional
+market.SecInsider$Nq stand: String optional
+market.SecInsider$Nq lueckeVon: String optional
+market.SecInsider$Nq lueckeBis: String optional
+market.SerieCodec$Dto s: Long
+market.SerieCodec$Dto e: Long
+market.SerieCodec$Dto t: ArrayList<Long>
+market.SerieCodec$Dto o: ArrayList<Double>
+market.SerieCodec$Dto h: ArrayList<Double>
+market.SerieCodec$Dto l: ArrayList<Double>
+market.SerieCodec$Dto c: ArrayList<Double>
+market.SerieCodec$Dto v: ArrayList<Double>
+market.SerieCodec$Dto p: String optional
+market.Vermoegen$Datei format: Int
+market.Vermoegen$Datei stand: String optional
+market.Vermoegen$Datei personen: ArrayList<market.Vermoegen.E> optional
+market.Vermoegen$E id: String
+market.Vermoegen$E n: String
+market.Vermoegen$E v: String
+market.Vermoegen$E w: String
+market.Vermoegen$E j: Int
+market.Vermoegen$E av: Long
+market.Vermoegen$E ab: Long
+market.Vermoegen$E ao: Boolean optional
+market.Vermoegen$E sv: Long optional
+market.Vermoegen$E sb: Long optional
+market.Vermoegen$E so: Boolean optional
+market.Vermoegen$E z: Int optional
+market.VerwaesserungAbruf$Datei dok: LinkedHashMap<String,market.VerwaesserungAbruf.Dok> optional
+market.VerwaesserungAbruf$Datei stand: Int optional
+market.VerwaesserungAbruf$Dok bits: Int optional
+market.VerwaesserungAbruf$Dok betrag: Double optional

@@ -1,6 +1,7 @@
 package app.tryfolio.data
 
 import app.tryfolio.plattform.Krypto
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.io.encoding.Base64
@@ -23,16 +24,16 @@ object BackupHuelle {
 
     @Serializable
     data class Umschlag(
-        val app: String = "tryfolio",
-        val huelle: String = KENNUNG,
-        val version: Int = VERSION,
-        val kdf: String = "PBKDF2-HMAC-SHA256",
-        val runden: Int = RUNDEN,
-        val salz: String = "",
-        val verfahren: String = "AES-256-GCM",
-        val nonce: String = "",
+        @SerialName("app") val app: String = "tryfolio",
+        @SerialName("huelle") val huelle: String = KENNUNG,
+        @SerialName("version") val version: Int = VERSION,
+        @SerialName("kdf") val kdf: String = "PBKDF2-HMAC-SHA256",
+        @SerialName("runden") val runden: Int = RUNDEN,
+        @SerialName("salz") val salz: String = "",
+        @SerialName("verfahren") val verfahren: String = "AES-256-GCM",
+        @SerialName("nonce") val nonce: String = "",
         // Chiffrat mit Pruefsumme (GCM-Tag), Base64
-        val chiffrat: String = "",
+        @SerialName("chiffrat") val chiffrat: String = "",
     )
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = true }

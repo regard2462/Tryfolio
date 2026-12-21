@@ -1,5 +1,6 @@
 package app.tryfolio
 
+import kotlinx.serialization.SerialName
 import app.tryfolio.engine.Aktienfinder
 import app.tryfolio.engine.ExchangeRates
 import app.tryfolio.engine.FinderBilanz
@@ -948,8 +949,8 @@ suspend fun AppState.finderImHintergrund() {
 // Dateien ohne diese Felder bleiben lesbar.
 @kotlinx.serialization.Serializable
 data class FinderAlarm(
-    val universum: String, val vorlage: String, val grenzen: List<Int>, val bekannt: List<String>? = null,
-    val name: String? = null, val filter: FinderFilterDaten? = null, val screener: Map<String, String>? = null,
+    @SerialName("universum") val universum: String, @SerialName("vorlage") val vorlage: String, @SerialName("grenzen") val grenzen: List<Int>, @SerialName("bekannt") val bekannt: List<String>? = null,
+    @SerialName("name") val name: String? = null, @SerialName("filter") val filter: FinderFilterDaten? = null, @SerialName("screener") val screener: Map<String, String>? = null,
 )
 
 private val alarmJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }

@@ -1,5 +1,6 @@
 package app.tryfolio.engine
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -8,20 +9,20 @@ import kotlinx.serialization.json.Json
 // damit eine Zeichnung in jedem Zeitraum an derselben Stelle steht.
 @Serializable
 data class Zeichnung(
-    val art: String,
-    val t1: Long,
-    val p1: Double,
-    val t2: Long = 0L,
-    val p2: Double = 0.0,
+    @SerialName("art") val art: String,
+    @SerialName("t1") val t1: Long,
+    @SerialName("p1") val p1: Double,
+    @SerialName("t2") val t2: Long = 0L,
+    @SerialName("p2") val p2: Double = 0.0,
     // Text der Notiz oder das Emoji.
-    val text: String = "",
+    @SerialName("text") val text: String = "",
     // Weitere Punkte einer Zeichnung mit mehr als zwei Ankern (Wellenzaehlung): der erste Punkt steht in t1 und p1.
-    val punkte: List<ZeichenPunkt> = emptyList(),
+    @SerialName("punkte") val punkte: List<ZeichenPunkt> = emptyList(),
 )
 
 // Ein Punkt einer Zeichnung: Zeit und Kurs in Euro.
 @Serializable
-data class ZeichenPunkt(val t: Long, val p: Double)
+data class ZeichenPunkt(@SerialName("t") val t: Long, @SerialName("p") val p: Double)
 
 object ChartZeichnungen {
     const val LINIE = "linie"

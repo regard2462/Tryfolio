@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -113,18 +114,18 @@ class AbgleichLauf(
     }
 
     @Serializable
-    private data class Gesehen(val exportedAt: Long = 0L, val einstellungen: Int = 0)
+    private data class Gesehen(@SerialName("exportedAt") val exportedAt: Long = 0L, @SerialName("einstellungen") val einstellungen: Int = 0)
 
     @Serializable
     private data class Konfig(
-        val verweis: String = "",
-        val anzeige: String = "",
-        val geraetId: String = "",
-        val geraetName: String = "",
-        val letzter: Long = 0L,
-        val letztesGeraet: String = "",
-        val andere: Int = 0,
-        val gesehen: Map<String, Gesehen> = emptyMap(),
+        @SerialName("verweis") val verweis: String = "",
+        @SerialName("anzeige") val anzeige: String = "",
+        @SerialName("geraetId") val geraetId: String = "",
+        @SerialName("geraetName") val geraetName: String = "",
+        @SerialName("letzter") val letzter: Long = 0L,
+        @SerialName("letztesGeraet") val letztesGeraet: String = "",
+        @SerialName("andere") val andere: Int = 0,
+        @SerialName("gesehen") val gesehen: Map<String, Gesehen> = emptyMap(),
     )
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }

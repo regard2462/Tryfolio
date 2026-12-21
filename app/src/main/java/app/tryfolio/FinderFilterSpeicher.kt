@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.io.File
 
@@ -21,39 +22,39 @@ import java.io.File
 // Eine Grenze einer Vorlage mit allen Werten (die Vorlage selbst kann sich in einer spaeteren Version aendern).
 @Serializable
 data class FinderGrenzeDaten(
-    val feld: String, val min: Double? = null, val max: Double? = null,
-    val anteil: Double? = null, val spitze: Int = 0, val oben: Boolean = false, val wahl: Boolean = false,
+    @SerialName("feld") val feld: String, @SerialName("min") val min: Double? = null, @SerialName("max") val max: Double? = null,
+    @SerialName("anteil") val anteil: Double? = null, @SerialName("spitze") val spitze: Int = 0, @SerialName("oben") val oben: Boolean = false, @SerialName("wahl") val wahl: Boolean = false,
 )
 
 // Die ganze Auswahl im Finder: einfache Filter, Vorlage mit eingeschalteten Grenzen, Sortierung (nur fuer die
 // Mindestpunktzahl wichtig) und die Gewichte, die von der Vorgabe abweichen (leer: Vorgabe).
 @Serializable
 data class FinderFilterDaten(
-    val branche: String? = null,
-    val land: String? = null,
-    val region: String? = null,
-    val groesse: String? = null,
-    val dividende: Double? = null,
-    val einordnung: String? = null,
-    val mindest: Double = 0.0,
-    val solideBilanz: Boolean = false,
-    val ohneWarnung: Boolean = false,
-    val vorlage: String? = null,
-    val grenzen: List<FinderGrenzeDaten> = emptyList(),
-    val sortierung: String? = null,
-    val gewichte: Map<String, Double> = emptyMap(),
+    @SerialName("branche") val branche: String? = null,
+    @SerialName("land") val land: String? = null,
+    @SerialName("region") val region: String? = null,
+    @SerialName("groesse") val groesse: String? = null,
+    @SerialName("dividende") val dividende: Double? = null,
+    @SerialName("einordnung") val einordnung: String? = null,
+    @SerialName("mindest") val mindest: Double = 0.0,
+    @SerialName("solideBilanz") val solideBilanz: Boolean = false,
+    @SerialName("ohneWarnung") val ohneWarnung: Boolean = false,
+    @SerialName("vorlage") val vorlage: String? = null,
+    @SerialName("grenzen") val grenzen: List<FinderGrenzeDaten> = emptyList(),
+    @SerialName("sortierung") val sortierung: String? = null,
+    @SerialName("gewichte") val gewichte: Map<String, Double> = emptyMap(),
 )
 
 // Ein gespeicherter Filter. filter: Aktienfinder; screener: Wahl des Screeners (nur unzensierte Fassung, Schluessel und
 // Werte als Text). Die offene Fassung zeigt Eintraege ohne filter nicht, behaelt sie aber beim Schreiben.
 @Serializable
 data class GespeicherterFilter(
-    val id: String,
-    val name: String,
-    val universum: String = "ALLE",
-    val filter: FinderFilterDaten? = null,
-    val screener: Map<String, String>? = null,
-    val erstellt: Long = 0L,
+    @SerialName("id") val id: String,
+    @SerialName("name") val name: String,
+    @SerialName("universum") val universum: String = "ALLE",
+    @SerialName("filter") val filter: FinderFilterDaten? = null,
+    @SerialName("screener") val screener: Map<String, String>? = null,
+    @SerialName("erstellt") val erstellt: Long = 0L,
 )
 
 object FinderFilterUmsetzung {

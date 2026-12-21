@@ -1,5 +1,6 @@
 package app.tryfolio.data
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -16,88 +17,88 @@ object Backup {
     // Einstellungen, die mit dem Depot umziehen, ohne PIN und Geraetebezug.
     @Serializable
     data class PortableSettings(
-        val ownerName: String = "",
-        val iban: String = "",
-        val interestBps: Int = 200,
-        val interestAuto: Boolean = true,
-        val spreadStockBps: Int = 20,
-        val spreadDerivativeBps: Int = 50,
-        val allowance: Double = 0.0,
+        @SerialName("ownerName") val ownerName: String = "",
+        @SerialName("iban") val iban: String = "",
+        @SerialName("interestBps") val interestBps: Int = 200,
+        @SerialName("interestAuto") val interestAuto: Boolean = true,
+        @SerialName("spreadStockBps") val spreadStockBps: Int = 20,
+        @SerialName("spreadDerivativeBps") val spreadDerivativeBps: Int = 50,
+        @SerialName("allowance") val allowance: Double = 0.0,
         // Steuer-ID: wird nicht mehr exportiert, aber aus aelteren Dateien weiter gelesen
-        val taxId: String = "",
-        val metric: String = Metric.TODAY_PCT.name,
+        @SerialName("taxId") val taxId: String = "",
+        @SerialName("metric") val metric: String = Metric.TODAY_PCT.name,
         // Sprache der Oberflaeche; leer in aelteren Dateien (dann bleibt die aktuelle Sprache).
-        val language: String = "",
+        @SerialName("language") val language: String = "",
         // Land der Einrichtung; leer in aelteren Dateien.
-        val land: String = "",
+        @SerialName("land") val land: String = "",
         // Eigener Steuersatz in Prozent, negativ = Standard des Landes; fehlt in aelteren Dateien.
-        val steuerSatz: Double = -1.0,
+        @SerialName("steuerSatz") val steuerSatz: Double = -1.0,
         // Kategorien und Zielgewichte im Umschichten (JSON, 0.76); leer in aelteren Dateien.
-        val kategorien: String = "",
+        @SerialName("kategorien") val kategorien: String = "",
         // Zeichnungen im erweiterten Chart je Wert (JSON, 0.81); leer in aelteren Dateien.
-        val chartZeichnungen: String = "",
+        @SerialName("chartZeichnungen") val chartZeichnungen: String = "",
         // Kostenbasis der Gewinnberechnung (Name der Methode), Anzeigewaehrung und automatische Wiederanlage der Dividenden;
         // leer bzw. null in aelteren Dateien (dann bleibt die aktuelle Einstellung).
-        val kostenbasis: String = "",
-        val waehrung: String = "",
-        val divWiederanlage: Boolean? = null,
+        @SerialName("kostenbasis") val kostenbasis: String = "",
+        @SerialName("waehrung") val waehrung: String = "",
+        @SerialName("divWiederanlage") val divWiederanlage: Boolean? = null,
         // Eigene Feeds der Nachrichten (Speichertext von EigenerFeed, 0.86); leer in aelteren Dateien. Beim Einlesen wird jede
         // Adresse neu geprueft.
-        val newsFeeds: String = "",
+        @SerialName("newsFeeds") val newsFeeds: String = "",
     )
 
     // Ein weiteres Depot in der Sicherung (0.85, mehrere Depots): Kennung, Name und Konto.
     @Serializable
     data class DepotSicherung(
-        val id: String,
-        val name: String,
-        val account: Account,
+        @SerialName("id") val id: String,
+        @SerialName("name") val name: String,
+        @SerialName("account") val account: Account,
     )
 
     // Eigener Import (0.88, Abgleich): Fundamentaldaten, ETF-Bestaende, Anleihen und Optionen, die jemand selbst eingelesen hat.
     @Serializable
     data class EigenerImport(
-        val art: String,
-        val id: String,
-        val name: String = "",
-        val kennung: String = "",
-        val anzahl: Int = 0,
-        val zeitraum: String = "",
-        val nutzlast: String = "",
+        @SerialName("art") val art: String,
+        @SerialName("id") val id: String,
+        @SerialName("name") val name: String = "",
+        @SerialName("kennung") val kennung: String = "",
+        @SerialName("anzahl") val anzahl: Int = 0,
+        @SerialName("zeitraum") val zeitraum: String = "",
+        @SerialName("nutzlast") val nutzlast: String = "",
     )
 
     // Nutzerinhalt neben dem Konto (0.88): Alarme des Aktienfinders, gefolgte Personen mit Glocken und eigene Importe.
     // Fehlt in aelteren Sicherungen (dann leer).
     @Serializable
     data class Nutzerdaten(
-        val finderAlarme: List<app.tryfolio.FinderAlarm> = emptyList(),
-        val finderFilter: List<app.tryfolio.GespeicherterFilter> = emptyList(),
-        val copyGefolgt: String = "",
-        val copyGlocke: String = "",
-        val eigeneImporte: List<EigenerImport> = emptyList(),
+        @SerialName("finderAlarme") val finderAlarme: List<app.tryfolio.FinderAlarm> = emptyList(),
+        @SerialName("finderFilter") val finderFilter: List<app.tryfolio.GespeicherterFilter> = emptyList(),
+        @SerialName("copyGefolgt") val copyGefolgt: String = "",
+        @SerialName("copyGlocke") val copyGlocke: String = "",
+        @SerialName("eigeneImporte") val eigeneImporte: List<EigenerImport> = emptyList(),
     )
 
     @Serializable
     data class Payload(
-        val app: String = KENNUNG,
-        val format: Int = FORMAT_VERSION,
-        val exportedAt: Long = 0L,
+        @SerialName("app") val app: String = KENNUNG,
+        @SerialName("format") val format: Int = FORMAT_VERSION,
+        @SerialName("exportedAt") val exportedAt: Long = 0L,
         // Lesehilfe fuer Menschen (beim Einlesen ignoriert): Zeitpunkt der Sicherung lesbar (UTC) und was die Felder bedeuten
-        val exportedAtText: String = "",
-        val info: Map<String, String> = emptyMap(),
+        @SerialName("exportedAtText") val exportedAtText: String = "",
+        @SerialName("info") val info: Map<String, String> = emptyMap(),
         // Das Hauptdepot (bei Sicherungen vor 0.85 das einzige Depot)
-        val account: Account,
-        val settings: PortableSettings = PortableSettings(),
-        val companies: Map<String, CompanyInfo> = emptyMap(),
+        @SerialName("account") val account: Account,
+        @SerialName("settings") val settings: PortableSettings = PortableSettings(),
+        @SerialName("companies") val companies: Map<String, CompanyInfo> = emptyMap(),
         // Name des Hauptdepots und alle weiteren Depots; fehlt in Sicherungen vor 0.85 (dann nur das Hauptdepot)
-        val hauptName: String = "",
-        val weitereDepots: List<DepotSicherung> = emptyList(),
+        @SerialName("hauptName") val hauptName: String = "",
+        @SerialName("weitereDepots") val weitereDepots: List<DepotSicherung> = emptyList(),
         // Seit 0.88: Nutzerinhalt neben dem Konto, Kennung und Name des Geraets (nur beim Abgleich ueber einen Ordner gesetzt)
-        val nutzerdaten: Nutzerdaten = Nutzerdaten(),
-        val geraetId: String = "",
-        val geraetName: String = "",
+        @SerialName("nutzerdaten") val nutzerdaten: Nutzerdaten = Nutzerdaten(),
+        @SerialName("geraetId") val geraetId: String = "",
+        @SerialName("geraetName") val geraetName: String = "",
         // Nur im Abgleich: Zeitpunkt der letzten Aenderung der Einstellungen auf dem Geraet (0: unbekannt)
-        val einstellungenAm: Long = 0L,
+        @SerialName("einstellungenAm") val einstellungenAm: Long = 0L,
     )
 
     // Was die Felder bedeuten, auf Deutsch und Englisch (Teil der Datei, damit sie ohne die App lesbar ist)

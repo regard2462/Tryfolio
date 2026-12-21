@@ -1,6 +1,7 @@
 package app.tryfolio.data
 
 import app.tryfolio.plattform.SichereDatei
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -17,15 +18,15 @@ object DepotVerwaltung085 {
 
     @Serializable
     data class Eintrag(
-        val id: String,
-        val name: String,
-        val erstelltAm: Long = 0L,
+        @SerialName("id") val id: String,
+        @SerialName("name") val name: String,
+        @SerialName("erstelltAm") val erstelltAm: Long = 0L,
     )
 
     @Serializable
     data class Verzeichnis(
-        val aktiv: String = HAUPT_ID,
-        val eintraege: List<Eintrag> = listOf(Eintrag(HAUPT_ID, "Hauptdepot")),
+        @SerialName("aktiv") val aktiv: String = HAUPT_ID,
+        @SerialName("eintraege") val eintraege: List<Eintrag> = listOf(Eintrag(HAUPT_ID, "Hauptdepot")),
     )
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = true }

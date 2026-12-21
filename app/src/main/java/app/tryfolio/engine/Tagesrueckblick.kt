@@ -2,6 +2,7 @@ package app.tryfolio.engine
 
 import app.tryfolio.market.Rss
 import app.tryfolio.market.Wichtig
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.time.DayOfWeek
 import java.time.Instant
@@ -17,57 +18,57 @@ object Tagesrueckblick {
 
     // Ein Markt des Rueckblicks: Schluessel aus MAERKTE und Tagesaenderung in Prozent.
     @Serializable
-    data class Markt(val schluessel: String, val aenderung: Double)
+    data class Markt(@SerialName("schluessel") val schluessel: String, @SerialName("aenderung") val aenderung: Double)
 
     @Serializable
-    data class Nachricht(val titel: String, val quelle: String, val link: String, val zeit: Long)
+    data class Nachricht(@SerialName("titel") val titel: String, @SerialName("quelle") val quelle: String, @SerialName("link") val link: String, @SerialName("zeit") val zeit: Long)
 
     // Eine Bewegung im Depot: Prozent und Euro des Tages, die vermutete Nachricht oder der Markt, mit dem der Wert lief.
     @Serializable
     data class Bewegung(
-        val symbol: String,
-        val name: String,
-        val prozent: Double,
-        val betrag: Double,
-        val grund: Nachricht? = null,
-        val markt: String? = null,
-        val marktAenderung: Double? = null,
+        @SerialName("symbol") val symbol: String,
+        @SerialName("name") val name: String,
+        @SerialName("prozent") val prozent: Double,
+        @SerialName("betrag") val betrag: Double,
+        @SerialName("grund") val grund: Nachricht? = null,
+        @SerialName("markt") val markt: String? = null,
+        @SerialName("marktAenderung") val marktAenderung: Double? = null,
         // 0.88: Vielfaches der ueblichen Tagesschwankung (BewegungsDeutung.sigma) und Art der erklaerenden Nachricht
         // (BewegungsDeutung.Art); beides fehlt in aelteren Staenden und bei zu wenig Daten.
-        val sigma: Double? = null,
-        val art: String? = null,
+        @SerialName("sigma") val sigma: Double? = null,
+        @SerialName("art") val art: String? = null,
     )
 
     // Ein Wert ausserhalb des Depots (grosse Aktie am Markt, Watchlist): Tagesaenderung und vermuteter Grund.
     @Serializable
-    data class Spitze(val symbol: String, val name: String, val prozent: Double, val grund: Nachricht? = null)
+    data class Spitze(@SerialName("symbol") val symbol: String, @SerialName("name") val name: String, @SerialName("prozent") val prozent: Double, @SerialName("grund") val grund: Nachricht? = null)
 
     @Serializable
     data class Rueckblick(
         // Tag (Tage seit 1970, Ortszeit).
-        val tag: Long,
-        val erstellt: Long,
-        val markt: List<Markt> = emptyList(),
-        val depotWert: Double = 0.0,
-        val depotAenderung: Double = 0.0,
-        val depotProzent: Double? = null,
-        val bewegungen: List<Bewegung> = emptyList(),
-        val nachrichten: List<Nachricht> = emptyList(),
+        @SerialName("tag") val tag: Long,
+        @SerialName("erstellt") val erstellt: Long,
+        @SerialName("markt") val markt: List<Markt> = emptyList(),
+        @SerialName("depotWert") val depotWert: Double = 0.0,
+        @SerialName("depotAenderung") val depotAenderung: Double = 0.0,
+        @SerialName("depotProzent") val depotProzent: Double? = null,
+        @SerialName("bewegungen") val bewegungen: List<Bewegung> = emptyList(),
+        @SerialName("nachrichten") val nachrichten: List<Nachricht> = emptyList(),
         // Vor dem US-Boersenschluss von Hand erstellt; die Zahlen koennen sich noch aendern.
-        val vorlaeufig: Boolean = false,
+        @SerialName("vorlaeufig") val vorlaeufig: Boolean = false,
         // Branchen des Tages (Schluessel: Kuerzel des ETFs aus Branchentrends.BRANCHEN), staerkste zuerst.
-        val branchen: List<Markt> = emptyList(),
+        @SerialName("branchen") val branchen: List<Markt> = emptyList(),
         // Groesste Gewinner und Verlierer unter den grossen Aktien.
-        val gewinner: List<Spitze> = emptyList(),
-        val verlierer: List<Spitze> = emptyList(),
+        @SerialName("gewinner") val gewinner: List<Spitze> = emptyList(),
+        @SerialName("verlierer") val verlierer: List<Spitze> = emptyList(),
         // Staerkste Bewegungen der Watchlist ohne Werte im Depot.
-        val merkliste: List<Spitze> = emptyList(),
+        @SerialName("merkliste") val merkliste: List<Spitze> = emptyList(),
         // Nachtraeglich aus Buchungen und historischen Tageskursen erstellt (Tag aus der Vergangenheit, nie abends erzeugt).
-        val nachtraeglich: Boolean = false,
+        @SerialName("nachtraeglich") val nachtraeglich: Boolean = false,
     )
 
     @Serializable
-    data class Archiv(val tage: List<Rueckblick> = emptyList())
+    data class Archiv(@SerialName("tage") val tage: List<Rueckblick> = emptyList())
 
     // Ein Wert im Depot fuer den Rueckblick: Wert und Aenderung heute in Euro, Suchbegriffe fuer Schlagzeilen.
     data class Position(val symbol: String, val name: String, val wert: Double, val aenderung: Double, val begriffe: List<String>, val kursZeit: Long = 0L) {

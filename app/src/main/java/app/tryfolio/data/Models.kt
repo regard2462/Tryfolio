@@ -23,70 +23,70 @@ enum class AssetType {
 
 @Serializable
 data class Instrument(
-    val symbol: String,
-    val name: String,
-    val type: AssetType = AssetType.STOCK,
-    val currency: String = "EUR",
-    val isin: String = "",
-    val sector: String = "",
+    @SerialName("symbol") val symbol: String,
+    @SerialName("name") val name: String,
+    @SerialName("type") val type: AssetType = AssetType.STOCK,
+    @SerialName("currency") val currency: String = "EUR",
+    @SerialName("isin") val isin: String = "",
+    @SerialName("sector") val sector: String = "",
     // Unternehmensdomain, daraus wird notfalls das Seitensymbol geladen.
-    val domain: String = "",
+    @SerialName("domain") val domain: String = "",
 )
 
 // Live-Kurs eines Basiswerts. Alle Preise sind in EUR; der Originalkurs steht in nativePrice.
 @Serializable
 data class Quote(
-    val symbol: String,
-    val name: String = "",
-    val price: Double = 0.0,
-    val prevClose: Double = 0.0,
-    val open: Double = 0.0,
-    val dayHigh: Double = 0.0,
-    val dayLow: Double = 0.0,
-    val weekHigh52: Double = 0.0,
-    val weekLow52: Double = 0.0,
-    val marketCap: Double = 0.0,
-    val peRatio: Double = 0.0,
-    val volume: Double = 0.0,
+    @SerialName("symbol") val symbol: String,
+    @SerialName("name") val name: String = "",
+    @SerialName("price") val price: Double = 0.0,
+    @SerialName("prevClose") val prevClose: Double = 0.0,
+    @SerialName("open") val open: Double = 0.0,
+    @SerialName("dayHigh") val dayHigh: Double = 0.0,
+    @SerialName("dayLow") val dayLow: Double = 0.0,
+    @SerialName("weekHigh52") val weekHigh52: Double = 0.0,
+    @SerialName("weekLow52") val weekLow52: Double = 0.0,
+    @SerialName("marketCap") val marketCap: Double = 0.0,
+    @SerialName("peRatio") val peRatio: Double = 0.0,
+    @SerialName("volume") val volume: Double = 0.0,
     // Durchschnittliches Tagesvolumen der letzten zehn Handelstage (Stueck), wenn Yahoo es liefert.
-    val avgVolume10: Double = 0.0,
-    val currency: String = "EUR",
+    @SerialName("avgVolume10") val avgVolume10: Double = 0.0,
+    @SerialName("currency") val currency: String = "EUR",
     // Handelswaehrung an der Boerse; die Preise oben sind schon in EUR.
-    val nativeCurrency: String = "EUR",
-    val nativePrice: Double = 0.0,
-    val exchange: String = "",
-    val marketState: String = "",
-    val updatedAt: Long = 0L,
+    @SerialName("nativeCurrency") val nativeCurrency: String = "EUR",
+    @SerialName("nativePrice") val nativePrice: Double = 0.0,
+    @SerialName("exchange") val exchange: String = "",
+    @SerialName("marketState") val marketState: String = "",
+    @SerialName("updatedAt") val updatedAt: Long = 0L,
     // Letzter Kurs der regulaeren Sitzung, falls price aus dem vor- oder nachboerslichen Handel stammt.
-    val regularPrice: Double = 0.0,
+    @SerialName("regularPrice") val regularPrice: Double = 0.0,
     // Schluss vor der letzten regulaeren Sitzung in Handelswaehrung, wie die Quelle ihn meldet; 0 = unbekannt.
-    val schlussDavor: Double = 0.0,
+    @SerialName("schlussDavor") val schlussDavor: Double = 0.0,
     // Boersenzeit des Kurses price in ms; 0 = unbekannt.
-    val marketTime: Long = 0L,
+    @SerialName("marketTime") val marketTime: Long = 0L,
     // Handelsplatz der deutschen Zweitnotiz, wenn price von dort stammt (siehe Zweitnotiz); sonst leer.
-    val secondaryExchange: String = "",
+    @SerialName("secondaryExchange") val secondaryExchange: String = "",
     // Kennzahlen aus der erweiterten Abfrage
-    val eps: Double = 0.0,
-    val dividendYield: Double = 0.0,
-    val enterpriseValue: Double = 0.0,
-    val targetPrice: Double = 0.0,
-    val recommendation: String = "",
-    val analystCount: Int = 0,
-    val revenue: Double = 0.0,
-    val ebitda: Double = 0.0,
-    val netIncome: Double = 0.0,
-    val revenueGrowth: Double = 0.0,
-    val earningsDate: Long = 0L,
-    val description: String = "",
+    @SerialName("eps") val eps: Double = 0.0,
+    @SerialName("dividendYield") val dividendYield: Double = 0.0,
+    @SerialName("enterpriseValue") val enterpriseValue: Double = 0.0,
+    @SerialName("targetPrice") val targetPrice: Double = 0.0,
+    @SerialName("recommendation") val recommendation: String = "",
+    @SerialName("analystCount") val analystCount: Int = 0,
+    @SerialName("revenue") val revenue: Double = 0.0,
+    @SerialName("ebitda") val ebitda: Double = 0.0,
+    @SerialName("netIncome") val netIncome: Double = 0.0,
+    @SerialName("revenueGrowth") val revenueGrowth: Double = 0.0,
+    @SerialName("earningsDate") val earningsDate: Long = 0L,
+    @SerialName("description") val description: String = "",
     // Vor der Eroeffnung ohne vorboerslichen Kurs: prevClose ist der Schluss davor, die Aenderung die der letzten Sitzung
-    val letzteSitzung: Boolean = false,
+    @SerialName("letzteSitzung") val letzteSitzung: Boolean = false,
     // Kurs der Nacht (Overnight) in Handelswaehrung und sein Zeitpunkt in ms, wenn die Quelle ihn liefert; sonst 0.
-    val overnightPrice: Double = 0.0,
-    val overnightTime: Long = 0L,
+    @SerialName("overnightPrice") val overnightPrice: Double = 0.0,
+    @SerialName("overnightTime") val overnightTime: Long = 0L,
     // Schluss der regulaeren Sitzung laut der Quelle des Nachtkurses (Nasdaq), 0 = den regulaeren Kurs des Abrufs nehmen
-    val overnightBezug: Double = 0.0,
+    @SerialName("overnightBezug") val overnightBezug: Double = 0.0,
     // Erwarteter Gewinn je Aktie laut Kursabruf (epsForward), 0 = unbekannt; Gegenprobe fuer unplausible Kennzahlen
-    val epsErwartet: Double = 0.0,
+    @SerialName("epsErwartet") val epsErwartet: Double = 0.0,
 ) {
     val change: Double get() = if (prevClose > 0) price - prevClose else 0.0
     val changePct: Double get() = if (prevClose > 0) (price / prevClose - 1.0) * 100.0 else 0.0
@@ -121,7 +121,7 @@ data class Quote(
 private const val HEUTE_MS = 10 * 3_600_000L
 
 @Serializable
-data class Candle(val t: Long, val open: Double, val high: Double, val low: Double, val close: Double, val volume: Double = 0.0)
+data class Candle(@SerialName("t") val t: Long, @SerialName("open") val open: Double, @SerialName("high") val high: Double, @SerialName("low") val low: Double, @SerialName("close") val close: Double, @SerialName("volume") val volume: Double = 0.0)
 
 // Kursreihe mit dem Handelsfenster des Tages. dayStart und dayEnd spannen im Tageschart die Zeitachse auf
 // (mit vor- und nachboerslichem Handel), damit die Linie dort endet, wo der Tag steht.
@@ -170,43 +170,43 @@ val DerivativeKind.isOption: Boolean
 // Markt gibt es nicht. Basispreis und Schwelle stehen wie bei echten Produkten in der Handelswaehrung (ccy).
 @Serializable
 data class Derivative(
-    val id: String,
-    val underlying: String,           // Symbol des Basiswerts
-    val underlyingName: String,
-    val kind: DerivativeKind,
-    val strike: Double = 0.0,         // Basispreis (KO, Optionsschein) in ccy
-    val barrier: Double = 0.0,        // Knock-out-Schwelle in ccy
-    val ratio: Double = 1.0,          // Bezugsverhaeltnis: wie viele Zertifikate = 1 Basiswert
-    val factor: Double = 0.0,         // Faktor-Zertifikat: taeglicher Hebel (z. B. 3, -5)
-    val expiry: Long = 0L,            // 0 = open end
-    val vol: Double = 0.30,           // implizite Volatilitaet fuer Optionsscheine
-    val createdAt: Long = 0L,
+    @SerialName("id") val id: String,
+    @SerialName("underlying") val underlying: String,           // Symbol des Basiswerts
+    @SerialName("underlyingName") val underlyingName: String,
+    @SerialName("kind") val kind: DerivativeKind,
+    @SerialName("strike") val strike: Double = 0.0,         // Basispreis (KO, Optionsschein) in ccy
+    @SerialName("barrier") val barrier: Double = 0.0,        // Knock-out-Schwelle in ccy
+    @SerialName("ratio") val ratio: Double = 1.0,          // Bezugsverhaeltnis: wie viele Zertifikate = 1 Basiswert
+    @SerialName("factor") val factor: Double = 0.0,         // Faktor-Zertifikat: taeglicher Hebel (z. B. 3, -5)
+    @SerialName("expiry") val expiry: Long = 0L,            // 0 = open end
+    @SerialName("vol") val vol: Double = 0.30,           // implizite Volatilitaet fuer Optionsscheine
+    @SerialName("createdAt") val createdAt: Long = 0L,
     // Faktor-Zertifikate sind pfadabhaengig: letzter Stand wird fortgeschrieben.
-    val factorPrice: Double = 0.0,
-    val factorRef: Double = 0.0,
+    @SerialName("factorPrice") val factorPrice: Double = 0.0,
+    @SerialName("factorRef") val factorRef: Double = 0.0,
     // Tag (Tage seit 1970, UTC) der letzten Tagesfortschreibung des Faktor-Zertifikats; 0 = noch nicht gefuehrt.
-    val factorRefTag: Long = 0L,
+    @SerialName("factorRefTag") val factorRefTag: Long = 0L,
     // Zeitpunkt des Knock-outs; das Produkt bleibt bis zur Rueckzahlung sichtbar im Depot.
-    val knockedOutAt: Long = 0L,
+    @SerialName("knockedOutAt") val knockedOutAt: Long = 0L,
     // Restwert je Stueck in EUR nach dem Knock-out (seit 5.94), 0 = Mindestwert Pricing.KO_RESIDUAL.
-    val restwert: Double = 0.0,
+    @SerialName("restwert") val restwert: Double = 0.0,
     // Waehrung von Basispreis und Schwelle.
-    val ccy: String = "EUR",
+    @SerialName("ccy") val ccy: String = "EUR",
     // Emittent: bei Optionsscheinen eines der Haeuser aus der Liste, sonst der Hausemittent.
-    val issuer: String = "",
+    @SerialName("issuer") val issuer: String = "",
     // Nennhebel bei Begebung, frei waehlbar, auch mit Nachkommastellen.
-    val nominalLeverage: Double = 0.0,
+    @SerialName("nominalLeverage") val nominalLeverage: Double = 0.0,
     // [0.77] Verkaufte Option (Stillhalter): die Position steht mit negativer Stueckzahl im Depot, ihr Wert ist eine
     // Verbindlichkeit. Eigene Kennung, damit eine gekaufte Option derselben Ausstattung daneben bestehen kann.
-    val verkauft: Boolean = false,
+    @SerialName("verkauft") val verkauft: Boolean = false,
     // [0.77] Gruppe der zusammen eroeffneten Beine aus dem Optionsrechner; leer = keine.
-    val gruppe: String = "",
+    @SerialName("gruppe") val gruppe: String = "",
     // [0.78] vol stammt aus dem Preis eines boersengehandelten Kontrakts (Optionsrechner), nicht aus der Schwankung
     // des Basiswerts.
-    val ivKontrakt: Boolean = false,
+    @SerialName("ivKontrakt") val ivKontrakt: Boolean = false,
     // [0.88] Echte ISIN des Emittenten bei einem selbst eingegebenen Produkt (Stammdaten aus dem Basisinformationsblatt), sonst leer.
     // Alte Staende kennen das Feld nicht und laden mit leerem Wert.
-    val eigeneIsin: String = "",
+    @SerialName("eigeneIsin") val eigeneIsin: String = "",
 ) {
     val isKnockedOut: Boolean get() = knockedOutAt > 0L
 }
@@ -215,24 +215,24 @@ data class Derivative(
 
 // Kaufposten fuer die Steuer nach FIFO (seit 5.94): Stueck, Kurs je Stueck in EUR, Kaufzeitpunkt, Kaufgebuehr.
 @Serializable
-data class Lot(val qty: Double, val price: Double, val ts: Long, val fee: Double = 0.0)
+data class Lot(@SerialName("qty") val qty: Double, @SerialName("price") val price: Double, @SerialName("ts") val ts: Long, @SerialName("fee") val fee: Double = 0.0)
 
 // Ein Posten: entweder ein Basiswert (key = Symbol) oder ein Derivat (key = dessen id).
 @Serializable
 data class Position(
-    val key: String,
-    val name: String,
-    val symbol: String,               // Basiswert-Symbol (bei Aktien identisch mit key)
-    val qty: Double,
-    val avgPrice: Double,             // Einstand je Stueck in EUR
-    val openedAt: Long,
-    val derivative: Derivative? = null,
+    @SerialName("key") val key: String,
+    @SerialName("name") val name: String,
+    @SerialName("symbol") val symbol: String,               // Basiswert-Symbol (bei Aktien identisch mit key)
+    @SerialName("qty") val qty: Double,
+    @SerialName("avgPrice") val avgPrice: Double,             // Einstand je Stueck in EUR
+    @SerialName("openedAt") val openedAt: Long,
+    @SerialName("derivative") val derivative: Derivative? = null,
     // Zeitpunkt der Uebernahme ins Depot beim Import; 0 = in der App gekauft. Dividenden zaehlen erst ab dann.
-    val importedAt: Long = 0L,
+    @SerialName("importedAt") val importedAt: Long = 0L,
     // Kaufposten, aelteste zuerst; leer bei Positionen von vor 5.94 (dann zaehlt der Einstand als ein Posten).
-    val lots: List<Lot> = emptyList(),
+    @SerialName("lots") val lots: List<Lot> = emptyList(),
     // Art des Wertpapiers (AssetType) beim Kauf bzw. der Uebernahme, wenn sie bekannt war; leer = unbekannt (aeltere Staende).
-    val art: String = "",
+    @SerialName("art") val art: String = "",
 ) {
     val invested: Double get() = qty * avgPrice
 
@@ -248,16 +248,16 @@ data class Position(
 // Waehrung des Basispreises, umgerechnet mit fx) und gebundene Aktien des Basiswerts fuer verkaufte Calls.
 @Serializable
 data class Bindung(
-    val gruppe: String,
-    val symbol: String,
+    @SerialName("gruppe") val gruppe: String,
+    @SerialName("symbol") val symbol: String,
     // Hoechste Zahlung bei Verfall in der Handelswaehrung des Basispreises.
-    val betrag: Double = 0.0,
+    @SerialName("betrag") val betrag: Double = 0.0,
     // Euro je Einheit der Handelswaehrung, mit frischen Kursen nachgefuehrt.
-    val fx: Double = 1.0,
+    @SerialName("fx") val fx: Double = 1.0,
     // Gebundene Aktien des Basiswerts; mehr als bei der Eroeffnung bindet die Gruppe nie.
-    val stueck: Double = 0.0,
+    @SerialName("stueck") val stueck: Double = 0.0,
     // Verfall der Gruppe (ms), fuer die Anzeige.
-    val bis: Long = 0L,
+    @SerialName("bis") val bis: Long = 0L,
 ) {
     val cash: Double get() = betrag * fx
 }
@@ -266,26 +266,26 @@ data class Bindung(
 // die Klasse bleibt, damit alte Staende und Sicherungen lesbar sind.
 @Serializable
 data class CfdPosition(
-    val id: String,
-    val symbol: String,
-    val name: String,
+    @SerialName("id") val id: String,
+    @SerialName("symbol") val symbol: String,
+    @SerialName("name") val name: String,
     // AssetType beim Eroeffnen (Name), bestimmt Sicherheitsleistung und Spanne
-    val art: String = "",
-    val long: Boolean = true,
-    val qty: Double,
+    @SerialName("art") val art: String = "",
+    @SerialName("long") val long: Boolean = true,
+    @SerialName("qty") val qty: Double,
     // Eroeffnungskurs inklusive halber Spanne in Handelswaehrung
-    val openNative: Double,
-    val ccy: String = "EUR",
+    @SerialName("openNative") val openNative: Double,
+    @SerialName("ccy") val ccy: String = "EUR",
     // Nominalwert bei Eroeffnung in EUR
-    val nominalOpen: Double = 0.0,
+    @SerialName("nominalOpen") val nominalOpen: Double = 0.0,
     // Gebundene Sicherheitsleistung in EUR und ihr Satz in Prozent
-    val sicherheit: Double = 0.0,
-    val satz: Double = 0.0,
-    val openedAt: Long = 0L,
+    @SerialName("sicherheit") val sicherheit: Double = 0.0,
+    @SerialName("satz") val satz: Double = 0.0,
+    @SerialName("openedAt") val openedAt: Long = 0L,
     // Bisher belastete Finanzierung in EUR; eine Gutschrift (Short mit hohem Zins) ist negativ
-    val finanzierung: Double = 0.0,
+    @SerialName("finanzierung") val finanzierung: Double = 0.0,
     // Tag (Tage seit 1970), bis zu dem die Finanzierung gebucht ist
-    val finTag: Long = 0L,
+    @SerialName("finTag") val finTag: Long = 0L,
 )
 
 // Welche Kennzahl in der Depotliste rechts steht. Ein Tipp auf die Zahl schaltet in dieser
@@ -322,7 +322,7 @@ enum class WatchMetric {
 // und firstPrice gelten fuer das erste Hinzufuegen, addedAt und price fuer das letzte. Fehlen die ersten, gilt das
 // letzte auch als erstes.
 @Serializable
-data class WatchMeta(val addedAt: Long, val price: Double, val firstAddedAt: Long = 0L, val firstPrice: Double = 0.0) {
+data class WatchMeta(@SerialName("addedAt") val addedAt: Long, @SerialName("price") val price: Double, @SerialName("firstAddedAt") val firstAddedAt: Long = 0L, @SerialName("firstPrice") val firstPrice: Double = 0.0) {
     val ersterZeitpunkt: Long get() = if (firstAddedAt > 0L) firstAddedAt else addedAt
     val ersterKurs: Double get() = if (firstPrice > 0.0) firstPrice else price
 
@@ -335,12 +335,12 @@ data class WatchMeta(val addedAt: Long, val price: Double, val firstAddedAt: Lon
 // hebel (seit 0.84): beobachtete Hebelprodukte dieser Liste mit ihrer vollen Ausstattung. Sie stehen bewusst nicht in symbole,
 // denn alles, was Symbole liest (Kurse, Nachrichten, Heatmap, Analyse), soll nur echte Wertpapiere sehen.
 data class Watchliste(
-    val name: String,
-    val symbole: List<String> = emptyList(),
-    val gewichte: Map<String, Double> = emptyMap(),
-    val hebel: List<Derivative> = emptyList(),
+    @SerialName("name") val name: String,
+    @SerialName("symbole") val symbole: List<String> = emptyList(),
+    @SerialName("gewichte") val gewichte: Map<String, Double> = emptyMap(),
+    @SerialName("hebel") val hebel: List<Derivative> = emptyList(),
     // Feste Kennung der Liste (seit 0.88), an der ihre Ansicht in den Einstellungen haengt; leer, bis sie vergeben ist.
-    val id: String = "",
+    @SerialName("id") val id: String = "",
 )
 
 enum class Side { BUY, SELL }
@@ -352,36 +352,36 @@ enum class Validity { DAY, GTC }
 
 @Serializable
 data class Order(
-    val id: String,
-    val key: String,
-    val name: String,
-    val symbol: String,
-    val side: Side,
-    val type: OrderType,
-    val qty: Double,
+    @SerialName("id") val id: String,
+    @SerialName("key") val key: String,
+    @SerialName("name") val name: String,
+    @SerialName("symbol") val symbol: String,
+    @SerialName("side") val side: Side,
+    @SerialName("type") val type: OrderType,
+    @SerialName("qty") val qty: Double,
     // Limit- oder Stoppreis; bei Trailing-Stops der nachgezogene Stoppreis.
-    val limitPrice: Double = 0.0,
-    val status: OrderStatus = OrderStatus.OPEN,
-    val createdAt: Long = 0L,
-    val executedAt: Long = 0L,
-    val executedPrice: Double = 0.0,
-    val note: String = "",
-    val derivative: Derivative? = null,
-    val validity: Validity = Validity.GTC,
+    @SerialName("limitPrice") val limitPrice: Double = 0.0,
+    @SerialName("status") val status: OrderStatus = OrderStatus.OPEN,
+    @SerialName("createdAt") val createdAt: Long = 0L,
+    @SerialName("executedAt") val executedAt: Long = 0L,
+    @SerialName("executedPrice") val executedPrice: Double = 0.0,
+    @SerialName("note") val note: String = "",
+    @SerialName("derivative") val derivative: Derivative? = null,
+    @SerialName("validity") val validity: Validity = Validity.GTC,
     // Zeitpunkt, ab dem die Order verfaellt; 0 = wird aus validity abgeleitet.
-    val expiresAt: Long = 0L,
+    @SerialName("expiresAt") val expiresAt: Long = 0L,
     // Trailing-Stop: Abstand in Prozent zum Hoechst- (Verkauf) bzw. Tiefstkurs (Kauf).
-    val trailPct: Double = 0.0,
+    @SerialName("trailPct") val trailPct: Double = 0.0,
     // Trailing-Stop: Hoechst- bzw. Tiefstkurs seit Aufgabe der Order.
-    val trailRef: Double = 0.0,
+    @SerialName("trailRef") val trailRef: Double = 0.0,
     // Maschinenlesbarer Grund fuer Storno/Ablehnung, wird lokalisiert angezeigt.
-    val reason: String = "",
+    @SerialName("reason") val reason: String = "",
     // Seit 0.78: Kennung der verknuepften Gegenorder (Stopp mit Gewinnziel, siehe OrderPaar); leer = einzelne Order.
-    val paar: String = "",
+    @SerialName("paar") val paar: String = "",
     // Limit- oder Stoppreis so, wie er beim Aufgeben in der Anzeigewaehrung stand, und diese Waehrung (Kennung wie "USD"):
     // die Order zeigt dieselbe Zahl wie die Bestaetigung, auch wenn sich der Wechselkurs danach aendert. 0 = nicht gemerkt.
-    val limitAnzeige: Double = 0.0,
-    val limitWaehrung: String = "",
+    @SerialName("limitAnzeige") val limitAnzeige: Double = 0.0,
+    @SerialName("limitWaehrung") val limitWaehrung: String = "",
 )
 
 enum class PlanInterval { WEEKLY, BIWEEKLY, MONTHLY, QUARTERLY }
@@ -390,22 +390,22 @@ enum class PlanInterval { WEEKLY, BIWEEKLY, MONTHLY, QUARTERLY }
 // zweiwoechentliche Plaene laufen am 2. und 16., woechentliche alle sieben Tage ab createdAt.
 @Serializable
 data class SavingsPlan(
-    val id: String,
-    val symbol: String,
-    val name: String,
-    val amount: Double,
-    val dayOfMonth: Int,
-    val lastRun: Long = 0L,
-    val createdAt: Long = 0L,
-    val interval: PlanInterval = PlanInterval.MONTHLY,
-    val paused: Boolean = false,
+    @SerialName("id") val id: String,
+    @SerialName("symbol") val symbol: String,
+    @SerialName("name") val name: String,
+    @SerialName("amount") val amount: Double,
+    @SerialName("dayOfMonth") val dayOfMonth: Int,
+    @SerialName("lastRun") val lastRun: Long = 0L,
+    @SerialName("createdAt") val createdAt: Long = 0L,
+    @SerialName("interval") val interval: PlanInterval = PlanInterval.MONTHLY,
+    @SerialName("paused") val paused: Boolean = false,
     // Summe aller Ausfuehrungen.
-    val invested: Double = 0.0,
-    val executions: Int = 0,
+    @SerialName("invested") val invested: Double = 0.0,
+    @SerialName("executions") val executions: Int = 0,
     // Letzter Fehlschlag (fehlende Deckung); 0 = keiner.
-    val lastFailed: Long = 0L,
+    @SerialName("lastFailed") val lastFailed: Long = 0L,
     // Uhrzeit der Ausfuehrung in Minuten nach Mitternacht (Ortszeit); -1 = am Ausfuehrungstag, sobald ein Kurs da ist.
-    val uhrzeit: Int = -1,
+    @SerialName("uhrzeit") val uhrzeit: Int = -1,
 )
 
 // Hoechstlaenge einer Notiz je Wertpapier (Zeichen).
@@ -414,41 +414,41 @@ const val NOTIZ_MAX = 2000
 // Preisalarm: meldet, sobald der Kurs die Marke ueber- oder unterschreitet, und wird danach geloescht.
 @Serializable
 data class PriceAlert(
-    val id: String,
-    val symbol: String,
-    val name: String,
-    val target: Double,
+    @SerialName("id") val id: String,
+    @SerialName("symbol") val symbol: String,
+    @SerialName("name") val name: String,
+    @SerialName("target") val target: Double,
     // true = Alarm, wenn der Kurs auf oder ueber die Marke steigt; false = auf oder unter.
-    val above: Boolean,
-    val createdAt: Long = 0L,
-    val referencePrice: Double = 0.0,
+    @SerialName("above") val above: Boolean,
+    @SerialName("createdAt") val createdAt: Long = 0L,
+    @SerialName("referencePrice") val referencePrice: Double = 0.0,
     // Seit 5.4: Alarm auf die Tagesbewegung. Ist der Wert groesser 0, meldet der Alarm, sobald sich der Kurs an einem
     // Handelstag um mindestens so viele Prozent bewegt (nach oben oder unten), hoechstens einmal je Tag, und bleibt
     // bestehen; target und above gelten dann nicht.
-    val tagesProzent: Double = 0.0,
+    @SerialName("tagesProzent") val tagesProzent: Double = 0.0,
     // Handelstag (Tage seit 1970 in der Boersenzeit) der letzten Meldung eines Tagesalarms.
-    val gemeldetAm: Long = 0L,
+    @SerialName("gemeldetAm") val gemeldetAm: Long = 0L,
     // Seit 0.76: weitere Arten (siehe Alarmarten): SMA50, VOL2, EXDIV, INSIDER; leer = Kursmarke oder Tagesbewegung.
     // target und above gelten dann nicht. zustand: Seite des Kurses zum Schnitt (1 darueber, -1 darunter, 0 unbekannt),
     // merk: zuletzt gemeldeter Ex-Tag oder zuletzt gemeldete Insider-Meldung.
-    val art: String = "",
-    val zustand: Int = 0,
-    val merk: String = "",
+    @SerialName("art") val art: String = "",
+    @SerialName("zustand") val zustand: Int = 0,
+    @SerialName("merk") val merk: String = "",
     // Seit 0.87: Tage vor dem Termin, an denen die Erinnerung zu Geschaeftszahlen oder Ex-Tag ausloest (0 = am Tag selbst).
-    val vorlaufTage: Int = 1,
+    @SerialName("vorlaufTage") val vorlaufTage: Int = 1,
     // Seit 0.88: Ungewoehnliche Bewegung (art SIGMA) meldet ab tagesProzent Prozent und sigma mal der ueblichen Tagesschwankung.
-    val sigma: Double = 0.0,
+    @SerialName("sigma") val sigma: Double = 0.0,
     // Wiederholung eines Tagesalarms (Bewegung, Sigma): 0 = einmal je Handelstag, sonst fruehestens nach so vielen Minuten
     // erneut, wenn die Bewegung seit der letzten Meldung weiter gewachsen ist. letzteMeldung in ms.
-    val abkuehlMin: Int = 0,
-    val letzteMeldung: Long = 0L,
+    @SerialName("abkuehlMin") val abkuehlMin: Int = 0,
+    @SerialName("letzteMeldung") val letzteMeldung: Long = 0L,
     // Von der Mitteilung pausiert, bis der Nutzer ihn wieder scharf stellt.
-    val pausiert: Boolean = false,
+    @SerialName("pausiert") val pausiert: Boolean = false,
     // Meldet auch in der Ruhezeit, ueber den Kanal „zeitkritisch“.
-    val zeitkritisch: Boolean = false,
+    @SerialName("zeitkritisch") val zeitkritisch: Boolean = false,
     // Seit 0.88: Zeitpunkt, zu dem eine Kursmarke gemeldet hat (0 = scharf). Sie bleibt als „ausgeloest“ stehen und laesst sich
     // wieder scharf stellen oder loeschen; geprueft wird sie bis dahin nicht mehr.
-    val ausgeloestAm: Long = 0L,
+    @SerialName("ausgeloestAm") val ausgeloestAm: Long = 0L,
 )
 
 // CFD: nur noch in alten Buchungen (Tags CFD_OPEN, CFD_CLOSE, CFD_FIN, CFD_LIQ); der Wert muss bleiben, damit alte Staende lesbar sind.
@@ -458,42 +458,42 @@ enum class TxType { DEPOSIT, WITHDRAWAL, BUY, SELL, FEE, INTEREST, KNOCKOUT, EXP
 // Aeltere Buchungen ohne diese Felder behalten ihre Texte in title und subtitle.
 @Serializable
 data class Transaction(
-    val id: String,
-    val ts: Long,
-    val type: TxType,
-    val title: String,
-    val subtitle: String = "",
+    @SerialName("id") val id: String,
+    @SerialName("ts") val ts: Long,
+    @SerialName("type") val type: TxType,
+    @SerialName("title") val title: String,
+    @SerialName("subtitle") val subtitle: String = "",
     // Wirkung auf das Verrechnungskonto: negativ = Abfluss.
-    val amount: Double = 0.0,
-    val qty: Double = 0.0,
-    val price: Double = 0.0,
-    val symbol: String = "",
+    @SerialName("amount") val amount: Double = 0.0,
+    @SerialName("qty") val qty: Double = 0.0,
+    @SerialName("price") val price: Double = 0.0,
+    @SerialName("symbol") val symbol: String = "",
     // Einbehaltene Steuer, bereits in amount beruecksichtigt.
-    val tax: Double = 0.0,
+    @SerialName("tax") val tax: Double = 0.0,
     // Realisiertes Ergebnis bei Verkaeufen (vor Steuern).
-    val realized: Double = 0.0,
+    @SerialName("realized") val realized: Double = 0.0,
     // Freitext des Nutzers (Handelstagebuch).
-    val note: String = "",
+    @SerialName("note") val note: String = "",
     // Gebuehr, die zu dieser Buchung gehoert (nur informativ).
-    val fee: Double = 0.0,
+    @SerialName("fee") val fee: Double = 0.0,
     // Depotschluessel (bei Derivaten die Produktkennung), sonst wie symbol.
-    val key: String = "",
+    @SerialName("key") val key: String = "",
     // Art der Buchung fuer die lokalisierte Anzeige: OPENING, DEPOSIT, WITHDRAWAL, FEE, INTEREST, KO_SETTLE, EXPIRY,
     // EXPIRY_WORTHLESS, DIVIDEND, ALERT_ABOVE, ALERT_BELOW, ALERT_MOVE, PLAN_FAILED, BUY, SELL, TRANSFER_IN (Import),
     // seit 0.77 SELL_OPEN, BUY_CLOSE, EXPIRY_SOLD, EXPIRY_SOLD_WORTHLESS (verkaufte Optionen).
-    val tag: String = "",
+    @SerialName("tag") val tag: String = "",
     // Ausloeser: "" (manuell), PLAN (Sparplan), IMPORT (uebernommene Position), ORDER (Limit/Stop).
-    val via: String = "",
+    @SerialName("via") val via: String = "",
     // Zusatzwert je Art, etwa Zinssatz in Prozent oder Alarmmarke.
-    val extra: Double = 0.0,
+    @SerialName("extra") val extra: Double = 0.0,
     // Ende der Position, wenn es vor der Buchung liegt: Knock-out (Rueckzahlung zwei Tage spaeter) oder Verfall
     // eines Optionsscheins. 0 = wie ts.
-    val closedAt: Long = 0L,
+    @SerialName("closedAt") val closedAt: Long = 0L,
     // Das Produkt bei Kauf, Verkauf, Knock-out und Verfall, damit es sich im Depotverlauf auch nach dem Verkauf
     // fuer die Haltezeit bewerten laesst.
-    val derivative: Derivative? = null,
+    @SerialName("derivative") val derivative: Derivative? = null,
     // Uebernahme: Zeitpunkt, zu dem die Stuecke ins Depot kamen (ts traegt das Kaufdatum); 0 = keine Uebernahme oder unbekannt.
-    val importedAt: Long = 0L,
+    @SerialName("importedAt") val importedAt: Long = 0L,
 ) {
     val posKey: String get() = key.ifBlank { symbol }
 
@@ -522,90 +522,90 @@ data class Transaction(
 // die Toepfe wandern ins neue Jahr.
 @Serializable
 data class TaxState(
-    val year: Int = 0,
-    val allowanceUsed: Double = 0.0,
-    val lossPotStocks: Double = 0.0,
-    val lossPotGeneral: Double = 0.0,
-    val taxPaid: Double = 0.0,
-    val gainsStocks: Double = 0.0,
-    val gainsGeneral: Double = 0.0,
+    @SerialName("year") val year: Int = 0,
+    @SerialName("allowanceUsed") val allowanceUsed: Double = 0.0,
+    @SerialName("lossPotStocks") val lossPotStocks: Double = 0.0,
+    @SerialName("lossPotGeneral") val lossPotGeneral: Double = 0.0,
+    @SerialName("taxPaid") val taxPaid: Double = 0.0,
+    @SerialName("gainsStocks") val gainsStocks: Double = 0.0,
+    @SerialName("gainsGeneral") val gainsGeneral: Double = 0.0,
     // Seit 5.94: versteuerte Ertraege und genutzter Freibetrag des Jahres je Topfart, fuer die Erstattung bei Verlusten.
-    val taxedStocks: Double = 0.0,
-    val taxedGeneral: Double = 0.0,
-    val allowanceStocks: Double = 0.0,
-    val allowanceGeneral: Double = 0.0,
+    @SerialName("taxedStocks") val taxedStocks: Double = 0.0,
+    @SerialName("taxedGeneral") val taxedGeneral: Double = 0.0,
+    @SerialName("allowanceStocks") val allowanceStocks: Double = 0.0,
+    @SerialName("allowanceGeneral") val allowanceGeneral: Double = 0.0,
     // Krypto-Ergebnis des Jahres aus Verkaeufen innerhalb eines Jahres (§ 23 EStG), ohne Steuerabzug.
-    val privateGains: Double = 0.0,
+    @SerialName("privateGains") val privateGains: Double = 0.0,
     // [0.80] Ergebnis des Jahres aus Verkaeufen von Fremdwaehrung innerhalb der Frist (§ 23 EStG), ohne Steuerabzug; in
     // Laendern mit Freigrenze oder Ausnahme je Geschaeft (Steuerland.Eintrag.devFreigrenze) die Summe aller Devisengewinne.
-    val devisenGains: Double = 0.0,
+    @SerialName("devisenGains") val devisenGains: Double = 0.0,
 )
 
 @Serializable
 data class Snapshot(
-    val ts: Long,
-    val value: Double,
+    @SerialName("ts") val ts: Long,
+    @SerialName("value") val value: Double,
     // Nullable, weil alte Eintraege nur das Gesamtvermoegen enthalten.
-    val securities: Double? = null,
-    val profit: Double? = null,
+    @SerialName("securities") val securities: Double? = null,
+    @SerialName("profit") val profit: Double? = null,
 )
 
 @Serializable
 data class Account(
-    val cash: Double = 0.0,
-    val deposited: Double = 0.0,
-    val positions: List<Position> = emptyList(),
-    val orders: List<Order> = emptyList(),
-    val transactions: List<Transaction> = emptyList(),
-    val history: List<Snapshot> = emptyList(),
+    @SerialName("cash") val cash: Double = 0.0,
+    @SerialName("deposited") val deposited: Double = 0.0,
+    @SerialName("positions") val positions: List<Position> = emptyList(),
+    @SerialName("orders") val orders: List<Order> = emptyList(),
+    @SerialName("transactions") val transactions: List<Transaction> = emptyList(),
+    @SerialName("history") val history: List<Snapshot> = emptyList(),
     // Seit 0.76 mehrere Listen: die erste behaelt den alten Namen „watchlist“ im Speicher, damit aeltere Staende und
     // Sicherungen ohne Umweg die erste Liste werden. Name leer = Standardname. Gelesen wird ueber watchlist (Vereinigung).
     @SerialName("watchlist") val ersteListe: List<String> = emptyList(),
-    val ersteListeName: String = "",
-    val weitereListen: List<Watchliste> = emptyList(),
+    @SerialName("ersteListeName") val ersteListeName: String = "",
+    @SerialName("weitereListen") val weitereListen: List<Watchliste> = emptyList(),
     // Seit 0.82: optionale Gewichte der ersten Liste (Prozent je Symbol). Alte Staende und Sicherungen haben keine.
-    val ersteListeGewichte: Map<String, Double> = emptyMap(),
+    @SerialName("ersteListeGewichte") val ersteListeGewichte: Map<String, Double> = emptyMap(),
     // Seit 0.84: beobachtete Hebelprodukte der ersten Liste (siehe Watchliste.hebel). Alte Staende und Sicherungen haben keine.
-    val ersteListeHebel: List<Derivative> = emptyList(),
+    @SerialName("ersteListeHebel") val ersteListeHebel: List<Derivative> = emptyList(),
     // Seit 0.88: feste Kennung der ersten Liste (siehe Watchliste.id)
-    val ersteListeId: String = "",
-    val plans: List<SavingsPlan> = emptyList(),
-    val createdAt: Long = 0L,
-    val lastMaintainDay: Long = 0L,
+    @SerialName("ersteListeId") val ersteListeId: String = "",
+    @SerialName("plans") val plans: List<SavingsPlan> = emptyList(),
+    @SerialName("createdAt") val createdAt: Long = 0L,
+    @SerialName("lastMaintainDay") val lastMaintainDay: Long = 0L,
     // Seit 0.78: Zeitpunkt (ms) des letzten Takts mit frischen Kursen; 0 = noch keiner. Nach einer laengeren Pause holt
     // engine/Nachholen von hier an Orders und Sparplaene nach.
-    val letzterLauf: Long = 0L,
-    val lastInterestDay: Long = 0L,
-    val alerts: List<PriceAlert> = emptyList(),
-    val tax: TaxState = TaxState(),
+    @SerialName("letzterLauf") val letzterLauf: Long = 0L,
+    @SerialName("lastInterestDay") val lastInterestDay: Long = 0L,
+    @SerialName("alerts") val alerts: List<PriceAlert> = emptyList(),
+    @SerialName("tax") val tax: TaxState = TaxState(),
     // Seit der letzten Gutschrift aufgelaufene Zinsen (taeglich berechnet, monatlich gebucht).
-    val interestAccrued: Double = 0.0,
-    val withdrawn: Double = 0.0,
+    @SerialName("interestAccrued") val interestAccrued: Double = 0.0,
+    @SerialName("withdrawn") val withdrawn: Double = 0.0,
     // Kurs und Zeitpunkt je Watchlist-Eintrag, fuer "seit Hinzufuegen".
-    val watchMeta: Map<String, WatchMeta> = emptyMap(),
+    @SerialName("watchMeta") val watchMeta: Map<String, WatchMeta> = emptyMap(),
     // Einstandswert aller uebernommenen Positionen (Import ohne Geldfluss).
-    val transferredIn: Double = 0.0,
+    @SerialName("transferredIn") val transferredIn: Double = 0.0,
     // Uebungswetten auf Prognosemaerkte, offene und abgeschlossene.
-    val wetten: List<Wette> = emptyList(),
+    @SerialName("wetten") val wetten: List<Wette> = emptyList(),
     // Eigene Notizen je Wertpapier (Symbol), seit 5.4.
-    val notizen: Map<String, String> = emptyMap(),
+    @SerialName("notizen") val notizen: Map<String, String> = emptyMap(),
     // Seit 5.91: Anlage-These je Wertpapier (Symbol), der Kaufgrund steht in notizen.
-    val thesen: Map<String, These> = emptyMap(),
+    @SerialName("thesen") val thesen: Map<String, These> = emptyMap(),
     // Seit 5.91: eigene Depotregeln, beim Kauf als Warnung geprueft.
-    val depotRegeln: DepotRegeln = DepotRegeln(),
+    @SerialName("depotRegeln") val depotRegeln: DepotRegeln = DepotRegeln(),
     // Seit 5.91: Zaehler fuer die Auswertung von Thesen und Regeln.
-    val theseZaehler: TheseZaehler = TheseZaehler(),
+    @SerialName("theseZaehler") val theseZaehler: TheseZaehler = TheseZaehler(),
     // Seit 5.91: monatliche virtuelle Einzahlung; null = keine.
-    val einzahlplan: Einzahlplan? = null,
+    @SerialName("einzahlplan") val einzahlplan: Einzahlplan? = null,
     // Seit 5.92: eigene Wahl je Wertpapier (Symbol), ob Dividenden wiederangelegt werden; ohne Eintrag gilt die Einstellung.
-    val wiederanlage: Map<String, Boolean> = emptyMap(),
+    @SerialName("wiederanlage") val wiederanlage: Map<String, Boolean> = emptyMap(),
     // Seit 0.73: eigene Wahl des Landes je Aktie (Symbol, Laenderkuerzel alpha-2) fuer die Laenderstreuung des Depots; ohne
     // Eintrag gilt die automatische Zuordnung nach Taetigkeit.
-    val herkunftWahl: Map<String, String> = emptyMap(),
+    @SerialName("herkunftWahl") val herkunftWahl: Map<String, String> = emptyMap(),
     // Seit 0.77: Deckung verkaufter Optionen je Gruppe.
-    val bindungen: List<Bindung> = emptyList(),
+    @SerialName("bindungen") val bindungen: List<Bindung> = emptyList(),
     // Seit 0.80: offene CFDs. Alte Staende und Sicherungen haben keine.
-    val cfds: List<CfdPosition> = emptyList(),
+    @SerialName("cfds") val cfds: List<CfdPosition> = emptyList(),
 ) {
     // Alle Listen in Reihenfolge; die erste traegt gegebenenfalls einen leeren Namen (Standardname).
     val watchlisten: List<Watchliste> get() = listOf(Watchliste(ersteListeName, ersteListe, ersteListeGewichte, ersteListeHebel, ersteListeId)) + weitereListen
@@ -638,30 +638,30 @@ data class Account(
 // stehen Ausstiegsbedingung, Obergrenze und Prueftermin.
 @Serializable
 data class These(
-    val ausstieg: String = "",
+    @SerialName("ausstieg") val ausstieg: String = "",
     // Hoechstanteil der Position am Depot in Prozent; 0 = keine Grenze.
-    val obergrenze: Double = 0.0,
+    @SerialName("obergrenze") val obergrenze: Double = 0.0,
     // Naechster Prueftermin; 0 = keiner.
-    val pruefAm: Long = 0L,
-    val seit: Long = 0L,
+    @SerialName("pruefAm") val pruefAm: Long = 0L,
+    @SerialName("seit") val seit: Long = 0L,
     // Zeitpunkt der letzten Erinnerung an den Prueftermin; 0 = noch keine.
-    val gemeldetAm: Long = 0L,
+    @SerialName("gemeldetAm") val gemeldetAm: Long = 0L,
     // Der Kaufgrund, den die These in die Notiz des Werts geschrieben hat; bei einer stornierten Order nimmt die App ihn wieder heraus.
-    val grund: String = "",
+    @SerialName("grund") val grund: String = "",
 )
 
 // Eigene Depotregeln (seit 5.91). 0 bzw. false = Regel aus. Anteile in Prozent des Depots (Wertpapiere und Guthaben).
 @Serializable
 data class DepotRegeln(
-    val maxPosition: Double = 0.0,
-    val keineHebel: Boolean = false,
-    val minBargeld: Double = 0.0,
+    @SerialName("maxPosition") val maxPosition: Double = 0.0,
+    @SerialName("keineHebel") val keineHebel: Boolean = false,
+    @SerialName("minBargeld") val minBargeld: Double = 0.0,
     // Seit 0.78 Risikoregeln (engine/Risikoregeln): Hoechstverlust je Geschaeft und je Tag in Prozent des Depots,
     // neue Geschaefte je Tag, Mindestverhaeltnis Chance zu Risiko.
-    val maxVerlustGeschaeft: Double = 0.0,
-    val maxVerlustTag: Double = 0.0,
-    val maxGeschaefteTag: Int = 0,
-    val minChanceRisiko: Double = 0.0,
+    @SerialName("maxVerlustGeschaeft") val maxVerlustGeschaeft: Double = 0.0,
+    @SerialName("maxVerlustTag") val maxVerlustTag: Double = 0.0,
+    @SerialName("maxGeschaefteTag") val maxGeschaefteTag: Int = 0,
+    @SerialName("minChanceRisiko") val minChanceRisiko: Double = 0.0,
 ) {
     val aktiv: Boolean get() = maxPosition > 0 || keineHebel || minBargeld > 0
     // Anzahl der eingeschalteten Regeln, fuer die Kernaussage im Depot-Check (0.80)
@@ -675,81 +675,81 @@ data class DepotRegeln(
 // und Kaeufe, die eine eigene Regel verletzt haben.
 @Serializable
 data class TheseZaehler(
-    val kaeufe: Int = 0,
-    val mitThese: Int = 0,
-    val bestaetigt: Int = 0,
-    val erwogen: Int = 0,
-    val regelbrueche: Int = 0,
+    @SerialName("kaeufe") val kaeufe: Int = 0,
+    @SerialName("mitThese") val mitThese: Int = 0,
+    @SerialName("bestaetigt") val bestaetigt: Int = 0,
+    @SerialName("erwogen") val erwogen: Int = 0,
+    @SerialName("regelbrueche") val regelbrueche: Int = 0,
 )
 
 // Monatliche virtuelle Einzahlung (seit 5.91). tag ist der Tag im Monat (in kurzen Monaten der letzte),
 // letzterMonat der zuletzt gebuchte Monat als Jahr x 12 + Monat.
 @Serializable
 data class Einzahlplan(
-    val betrag: Double,
-    val tag: Int,
-    val pausiert: Boolean = false,
-    val letzterMonat: Int = 0,
-    val erstellt: Long = 0L,
-    val ausfuehrungen: Int = 0,
-    val summe: Double = 0.0,
+    @SerialName("betrag") val betrag: Double,
+    @SerialName("tag") val tag: Int,
+    @SerialName("pausiert") val pausiert: Boolean = false,
+    @SerialName("letzterMonat") val letzterMonat: Int = 0,
+    @SerialName("erstellt") val erstellt: Long = 0L,
+    @SerialName("ausfuehrungen") val ausfuehrungen: Int = 0,
+    @SerialName("summe") val summe: Double = 0.0,
 )
 
 // Stammdaten eines Unternehmens aus oeffentlichen Quellen (Wikidata/Wikipedia): ISIN, Logo,
 // Website und die Beschreibung in beiden Sprachen. Wird je Symbol einmal geladen und gespeichert.
 @Serializable
 data class CompanyInfo(
-    val symbol: String,
-    val isin: String = "",
-    val logoUrl: String = "",
-    val website: String = "",
-    val descriptionDe: String = "",
-    val descriptionEn: String = "",
-    val fetchedAt: Long = 0L,
+    @SerialName("symbol") val symbol: String,
+    @SerialName("isin") val isin: String = "",
+    @SerialName("logoUrl") val logoUrl: String = "",
+    @SerialName("website") val website: String = "",
+    @SerialName("descriptionDe") val descriptionDe: String = "",
+    @SerialName("descriptionEn") val descriptionEn: String = "",
+    @SerialName("fetchedAt") val fetchedAt: Long = 0L,
     // true, wenn die Suche nichts fand; dann wird nicht staendig neu gefragt.
-    val missing: Boolean = false,
+    @SerialName("missing") val missing: Boolean = false,
     // Adressen der Wikipedia-Artikel, aus denen die Beschreibungen stammen; leer, wenn es keinen gibt.
-    val articleDe: String = "",
-    val articleEn: String = "",
+    @SerialName("articleDe") val articleDe: String = "",
+    @SerialName("articleEn") val articleEn: String = "",
     // Zeitpunkt der letzten Bearbeitung der Artikel (Millisekunden), 0 ohne Angabe: Stand der Zahlen im Auszug
-    val standDe: Long = 0L,
-    val standEn: Long = 0L,
+    @SerialName("standDe") val standDe: Long = 0L,
+    @SerialName("standEn") val standEn: Long = 0L,
 )
 
 // Uebungswette auf einen Prognosemarkt: ein Markt bei Polymarket oder Kalshi, eine Seite (Ja oder Nein bzw.
 // eine von zwei Mannschaften). Ein Anteil zahlt bei Eintreten 1 Euro, der Kurs ist die Wahrscheinlichkeit.
 @Serializable
 data class Wette(
-    val id: String,
+    @SerialName("id") val id: String,
     // POLYMARKET oder KALSHI.
-    val quelle: String,
+    @SerialName("quelle") val quelle: String,
     // Polymarket: Kennung des Marktes; Kalshi: Ticker des Marktes.
-    val markt: String,
+    @SerialName("markt") val markt: String,
     // Polymarket: Slug des Ereignisses; Kalshi: Ticker des Ereignisses.
-    val ereignis: String,
-    val titel: String,
+    @SerialName("ereignis") val ereignis: String,
+    @SerialName("titel") val titel: String,
     // Ausgang bzw. Frage des Marktes (bei Ereignissen mit einem Markt die Frage).
-    val frage: String,
+    @SerialName("frage") val frage: String,
     // 0 = erste Seite (Ja), 1 = zweite Seite (Nein).
-    val seite: Int,
-    val seitenName: String,
-    val anteile: Double,
+    @SerialName("seite") val seite: Int,
+    @SerialName("seitenName") val seitenName: String,
+    @SerialName("anteile") val anteile: Double,
     // Durchschnittlicher Kaufkurs je Anteil in Euro (0 bis 1).
-    val einstand: Double,
+    @SerialName("einstand") val einstand: Double,
     // Zuletzt bekannter Kurs der Seite.
-    val kurs: Double,
-    val kursAm: Long,
-    val eroeffnet: Long,
-    val ende: Long = 0L,
+    @SerialName("kurs") val kurs: Double,
+    @SerialName("kursAm") val kursAm: Long,
+    @SerialName("eroeffnet") val eroeffnet: Long,
+    @SerialName("ende") val ende: Long = 0L,
     // Polymarket: Token der Seite fuer den Verlauf.
-    val token: String = "",
+    @SerialName("token") val token: String = "",
     // Kalshi: Serie fuer den Verlauf.
-    val serie: String = "",
-    val bild: String = "",
-    val status: String = OFFEN,
-    val geschlossen: Long = 0L,
+    @SerialName("serie") val serie: String = "",
+    @SerialName("bild") val bild: String = "",
+    @SerialName("status") val status: String = OFFEN,
+    @SerialName("geschlossen") val geschlossen: Long = 0L,
     // Erloes beim Verkauf oder Auszahlung bei Aufloesung.
-    val erloes: Double = 0.0,
+    @SerialName("erloes") val erloes: Double = 0.0,
 ) {
     val offen: Boolean get() = status == OFFEN
     val einsatz: Double get() = anteile * einstand

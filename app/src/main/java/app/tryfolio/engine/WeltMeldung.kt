@@ -1,6 +1,7 @@
 package app.tryfolio.engine
 
 import app.tryfolio.engine.Einflussverzeichnis.Bestand
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -20,7 +21,7 @@ object WeltMeldung {
 
     // tag: Tag der letzten Mitteilung; ids: Tag der letzten Mitteilung je Ereignis
     @Serializable
-    class Gemerkt(val tag: Long = 0L, val ids: Map<String, Long> = emptyMap())
+    class Gemerkt(@SerialName("tag") val tag: Long = 0L, @SerialName("ids") val ids: Map<String, Long> = emptyMap())
 
     private val json = Json { ignoreUnknownKeys = true }
     fun schreiben(g: Gemerkt): String = json.encodeToString(Gemerkt.serializer(), g)

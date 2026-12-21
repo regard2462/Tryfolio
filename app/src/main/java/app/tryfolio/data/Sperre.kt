@@ -2,6 +2,7 @@ package app.tryfolio.data
 
 import app.tryfolio.plattform.Krypto
 import app.tryfolio.plattform.SichereDatei
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -16,9 +17,9 @@ class Sperre(dir: File) {
 
     @Serializable
     private data class Inhalt(
-        val v: Int = 1, val art: String, val salz: String, val runden: Int, val schluessel: String,
+        @SerialName("v") val v: Int = 1, @SerialName("art") val art: String, @SerialName("salz") val salz: String, @SerialName("runden") val runden: Int, @SerialName("schluessel") val schluessel: String,
         // Fehlversuche seit dem letzten Erfolg und Ende der Wartezeit (ms).
-        val fehlversuche: Int = 0, val wartenBis: Long = 0L,
+        @SerialName("fehlversuche") val fehlversuche: Int = 0, @SerialName("wartenBis") val wartenBis: Long = 0L,
     )
 
     companion object {
